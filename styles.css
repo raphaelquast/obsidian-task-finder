@@ -12,7 +12,6 @@
 	text-wrap:wrap;
 	font-size:var(--font-smallest);
 	font-weight:var(--font-light);
-	text-indent: 2ch hanging;
 	filter: brightness(75%);
 	flex:1;
 	text-align:right;
@@ -431,11 +430,15 @@ div[id^='taskfinder_container_'], div[id*='taskfinder_container_']{
 	min-height:calc(100% - 50px);
 }
 
-.taskfinder_view_container {
+#taskfinder_view_container {
 	overflow:scroll;
 	min-height:calc(100% - 50px);
-	scrollbar-width: none;
 	margin-top:5px;
+
+}
+
+#taskfinder_view_container::-webkit-scrollbar {
+    width: 0px;
 }
 
 .taskfinder_view_input_container {
@@ -1063,18 +1066,17 @@ details[open]::details-content {
 	max-width:calc(100% - 55px);
 }
 
-.taskfinder_timeline{
+#taskfinder_timeline{
 	display:inline-flex;
 	flex-wrap:wrap;
 	overflow:scroll;
-	scrollbar-width: none;
 	padding-bottom:50px;
 	border-top-left-radius: 15px;
 	border-bottom-left-radius: 15px;
 	flex: 1;
 }
 
-.taskfinder_timeline::-webkit-scrollbar {
+#taskfinder_timeline::-webkit-scrollbar {
     display: none;
 }
 

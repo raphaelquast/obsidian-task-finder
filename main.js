@@ -3867,7 +3867,7 @@ class TaskFinderView extends obsidian.ItemView {
 		this.contentEl.style.display="flex"
 		this.contentEl.style["flex-direction"]="row"
 
-		this.slimViewEl = this.contentEl.createEl("div", {cls:"taskfinder_timeline"})
+		this.slimViewEl = this.contentEl.createEl("div", {attr:{id:"taskfinder_timeline"}})
 		this.fullViewEl = this.contentEl.createEl("div", {cls:"taskfinder_tasks"})
 
 
@@ -3901,7 +3901,7 @@ class TaskFinderView extends obsidian.ItemView {
 		new DateSuggest(this.plugin, this.inputEl)
 
 
-		this.suggestionContainerEl = this.fullViewEl.createEl("div", {cls:"taskfinder_view_container"});
+		this.suggestionContainerEl = this.fullViewEl.createEl("div", {attr:{id:"taskfinder_view_container"}});
 
 		this.inputEl.addEventListener('input', async (event) => {
 			const promise = this.reRenderSuggestions()
