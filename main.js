@@ -1731,14 +1731,15 @@ class TaskSuggester extends obsidian.SuggestModal {
   onInput () { this.debounceonInput();}
 
   // Returns all available suggestions.
-  getSuggestions(query){
+  getSuggestions(query, full_query=null){
 	// TODO allow querying subtasks
+	if (full_query == null) {full_query = query}
 
 	// Multi-queries (e.g. queries separated with "|" )
 	if (query.contains("|")) {
 		const all_results = []
 		for (const q of query.split("|")) {
-			all_results.push(...this.getSuggestions(q.trim()))
+			all_results.push(...this.getSuggestions(q.trim(), query))
 		}
 
 		const out = []
@@ -1759,15 +1760,17 @@ class TaskSuggester extends obsidian.SuggestModal {
 			// we need to re-sort entries to respect priorities etc.
 			o[1] = o[1].sort(sortByTime)
 		}
-		return out
+
+		// make sure groups are properly sorted
+		const sortIndices = [...out_dates.keys()].sort((a, b) => sortByTime({date:out_dates[a]}, {date:out_dates[b]}));
+		return sortIndices.map(i=>out[i])
 	}
 
 	let use_content = this.content
 
 	// get all tags included in the query so we can hide them (if required)
-	if (this.plugin.settings.hideQueryTags) {
-		this.query_tags = query.match(/(?<=^|\s)(#[^#^\s]+)(?=\s|$)/g)
-		if (this.query_tags) {this.query_tags=this.query_tags.map(t=>t.toLowerCase())}
+	if (this.plugin.settings.hideQueryTags == "true" || (this.plugin.settings.hideQueryTags == "only_single") && full_query == query) {
+		this.hide_query_tags = full_query.match(/(?<=^|\s)(#[^#^\s]+)(?=\s|$)/g)
 	}
 
 	// check how to handle tasks without a date (e.g. unscheduled)
@@ -3669,7 +3672,8 @@ class TaskFinderView extends obsidian.ItemView {
 	getDisplayText() {return VIEW_NAME;}
 
 	async renderSuggesterQueryResult(suggester, el, query) {
-		refreshTaskCache(suggester.plugin).then((value) => {
+		refreshTaskCache(suggester.plugin).then((number_of_updated_files) => {
+			//if (number_of_updated_files == 0) {return}
 			suggester.setContent(suggester.plugin.taskCache)
  			const suggestions = suggester.getSuggestions(query)
 			el.empty();
@@ -3935,7 +3939,6 @@ class TaskFinderView extends obsidian.ItemView {
 
 		function scheduleNext() {
 			if (view.plugin.settings.viewUpdateInterval > 0) {
-				// Do your work or async task here
 				view.periodic_re_render_id = setTimeout(() => {
 					view.reRenderSuggestions()
 					scheduleNext(); // Schedule the next run after completion
