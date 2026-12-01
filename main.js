@@ -20,7 +20,7 @@ const DEFAULT_SETTINGS = {
 	"recurranceRepetitions": 5,
 	"dailyNotePath":"DailyNotes",
 	"dailyNoteFilenameFmt":"YYYY-MM-DD",
-	"hideQueryTags":false,
+	"hideQueryTags":"false",
 	"renderDummyToday":true,
 	"openNewNoteType":"tab",
 	"viewUpdateInterval":60,
@@ -558,8 +558,8 @@ class SettingTab extends obsidian.PluginSettingTab {
 		control: { type: 'toggle', key: 'showHeader' }},
 		{name: 'Task View Limit', desc: 'The max. number of tasks shown.',
 		control: { type: 'number', key: 'taskViewLimit', placeholder: 'Enter task view limit', min: 1} },
-		{name: 'Hide tags mentioned in query.', desc: 'Hide all tags (and tag-icons) corresponding to tags explicitly searched in the query.',
-		control: { type: 'toggle', key: 'hideQueryTags'} },
+		{name: 'Hide tags mentioned in query.', desc: 'Hide all tags (and tag-icons) corresponding to tags explicitly searched in the (single- or multi-) query.',
+		control: { type: 'dropdown', key: 'hideQueryTags', options: {"false": "Show icons", "true":"Hide icons",  "only_single": "Hide in single-query"}} },
 		{name: 'Always include "today" entry.', desc: 'Add a "today" entry even if there are no tasks scheduled for today.',
 		 control: { type: 'toggle', key: 'renderDummyToday'} },
 
@@ -873,8 +873,6 @@ class SettingTab extends obsidian.PluginSettingTab {
 			this.update();
 		},
 		items: this.plugin.settings.tagIcons.map((f) => ({
-			//name: `${f[0]}: "${f[1]}"`,
-			//searchable: false,
 			render: (item) => {
 				item.nameEl.className = "task_finder_tag_icon_settings_row"
 				const tc = item.nameEl.createEl('div', {cls:"task_finder_tag_icon_settings_tag"})
@@ -886,19 +884,17 @@ class SettingTab extends obsidian.PluginSettingTab {
 				item.nameEl.createEl("span", {text:`(${f[1]})`})
 
 				// add checkbox to color timeline
-				// TODO add description tooltip
-				const checkboxEl = item.controlEl.createEl('input', {type: 'checkbox', cls:'task_finder_settings_checkbox', attr:{checked:f[3]?f[3]:false}})
-				checkboxEl.checked = f[3]?f[3]:false
-
-				checkboxEl.addEventListener("click", async () =>{
-					f[3] = !f[3];
+				const timelineColorCheckbox = new obsidian.ToggleComponent(item.controlEl.createEl("div"))
+				timelineColorCheckbox.setValue(f[3])
+				timelineColorCheckbox.onChange(async (value) =>{
+					f[3] = value;
 					await this.plugin.saveSettings();
 					this.plugin.settingTab.update();
 					const leaf = this.plugin.getActiveView()
 					if (leaf) {	leaf.rebuildView() }
-
-
 				})
+				timelineColorCheckbox.setTooltip("Show icon color in navigation-timeline?")
+
 
 				const editButtonEl = item.controlEl.createEl("button")
 				editButtonEl.id = "task_finder_tag_icon_edit_button"
@@ -1631,6 +1627,7 @@ class TaskSuggester extends obsidian.SuggestModal {
 
 		if (match.date_range_end) {
 			match.range_item_number = [0]
+			match.range_item_uuid = [0]
 			match.date_range_pos = "start"
 			// match date is the next occurance of the repeated task!
 			let idate = match.date.clone()
@@ -2701,10 +2698,15 @@ class TaskSuggester extends obsidian.SuggestModal {
 		additional_text_clip=4,
 		print_today_duration=true,
 		always_show_checkbox=false,
+		always_show_subtasks=false,
 		open_editor_on_click=true,
-		highlight_subtask=null
+		highlight_subtask=null,
+		compact=false,
+		hide_tags=null,
 	}={}
 	) {
+
+		if (always_show_checkbox && always_show_subtasks == null) {always_show_subtasks = true}
 
   		const taskContainerEl = el.createEl('div', {cls:'task_suggestion_container'});
 		if (match.recurring_item) {
@@ -2721,19 +2723,19 @@ class TaskSuggester extends obsidian.SuggestModal {
 		const txtdiv = taskdiv.createEl('div', {cls:'task_finder_item'});
 		txtdiv.setAttribute("task-priority", match.priority)
 
-		const checkboxdiv = txtdiv.createEl("div")
 
+		let checkboxIconEl
 		if ((match.recurrance != null) && (!always_show_checkbox)) {
 			// add recurrance icon instead of checkbox
 			// TODO handle action if recurring item is checked?
-			const t = this.addTaskIcon(
-				checkboxdiv,
+			checkboxIconEl = this.addTaskIcon(
+				txtdiv,
 				"lucide-repeat",
 				"var(--text-muted)",
 				null,
 				this.getRecurranceStr(match)
 				)
-			t.className += " task_finder_item_checkbox task_finder_recurrance_icon"
+			checkboxIconEl.className += " task_finder_item_checkbox task_finder_recurrance_icon"
 		} else if ((match.date_range_end != null) & (!always_show_checkbox)) {
 			// add date-range icons
 			let date_range_icon;
@@ -2746,24 +2748,24 @@ class TaskSuggester extends obsidian.SuggestModal {
 			}
 
 			const usecolor = RANGE_COLOR_CYCLE[((match.range_item_number[0] % RANGE_COLOR_CYCLE.length) + RANGE_COLOR_CYCLE.length) % RANGE_COLOR_CYCLE.length]
-			const t = this.addTaskIcon(
-				checkboxdiv,
+			checkboxIconEl = this.addTaskIcon(
+				txtdiv,
 				date_range_icon,
 				`var(${usecolor})`,
 				null,
 				null
 				)
 
-			t.className += ` task_finder_item_checkbox task_finder_range_item task_finder_range_item_icon_${match.range_item_number[0]}`
+			checkboxIconEl.className += ` task_finder_item_checkbox task_finder_range_item task_finder_range_item_icon_${match.range_item_uuid}`
 
-			t.addEventListener("mouseenter", () => {
-				for (const ti of document.querySelectorAll(`.task_finder_range_item_icon_${match.range_item_number[0]}`)){
+			checkboxIconEl.addEventListener("mouseenter", () => {
+				for (const ti of document.querySelectorAll(`.task_finder_range_item_icon_${match.range_item_uuid}`)){
 					ti.style.outline=`2px solid var(${usecolor})`
 				}
 			})
 
-			t.addEventListener("mouseleave", () => {
-				for (const ti of document.querySelectorAll(`.task_finder_range_item_icon_${match.range_item_number[0]}`)){
+			checkboxIconEl.addEventListener("mouseleave", () => {
+				for (const ti of document.querySelectorAll(`.task_finder_range_item_icon_${match.range_item_uuid}`)){
 					ti.style.outline="initial"
 				}
 			})
@@ -2772,22 +2774,22 @@ class TaskSuggester extends obsidian.SuggestModal {
 		} else if ((match.multidates != null) & (!always_show_checkbox)) {
 			// add multi-date icons
 
-			const t = this.addTaskIcon(
-				checkboxdiv,
+			checkboxIconEl = this.addTaskIcon(
+				txtdiv,
 				"lucide-copy-check",
 				null,
 				null,
 				null
 				)
 
-			t.className += ` task_finder_item_checkbox task_finder_range_item task_finder_multidate_item_icon_${match.range_item_number[0]}`
-			t.addEventListener("mouseenter", () => {
+			checkboxIconEl.className += ` task_finder_item_checkbox task_finder_range_item task_finder_multidate_item_icon_${match.range_item_number[0]}`
+			checkboxIconEl.addEventListener("mouseenter", () => {
 				for (const ti of document.querySelectorAll(`.task_finder_multidate_item_icon_${match.range_item_number[0]}`)){
 					ti.style.outline="2px solid var(--text-muted)"
 				}
 			})
 
-			t.addEventListener("mouseleave", () => {
+			checkboxIconEl.addEventListener("mouseleave", () => {
 				for (const ti of document.querySelectorAll(`.task_finder_multidate_item_icon_${match.range_item_number[0]}`)){
 					ti.style.outline="initial"
 				}
@@ -2795,14 +2797,14 @@ class TaskSuggester extends obsidian.SuggestModal {
 
 
 		} else {
-			const i = checkboxdiv.createEl('input', {cls:'task_finder_item_checkbox', type: 'checkbox', 'data-task':`*`});
-			i.addEventListener("click",
-				this.toggleTask(this, match, i, this.plugin.settings.requireControlClick && !always_show_checkbox)
+			checkboxIconEl = txtdiv.createEl('input', {cls:'task_finder_item_checkbox', type: 'checkbox', 'data-task':`*`});
+			checkboxIconEl.addEventListener("click",
+				this.toggleTask(this, match, checkboxIconEl, this.plugin.settings.requireControlClick && !always_show_checkbox)
 				)
-			i.setAttribute("data-task", `${match.task_status}`)
+			checkboxIconEl.setAttribute("data-task", `${match.task_status}`)
 
 			if (`${match.task_status}` != " ") {
-				i.setAttribute("checked", true)
+				checkboxIconEl.setAttribute("checked", true)
 			}
 
 		}
@@ -2815,7 +2817,7 @@ class TaskSuggester extends obsidian.SuggestModal {
 
 		if (match.subtasks && match.subtasks.length > 0) {
 				subtaskContainerEl = taskContainerEl.createEl("div", {cls:"subtask_container"})
-			if (always_show_checkbox) {
+			if (always_show_subtasks) {
 				subtaskContainerEl.classList.add("show_subtasks")
 			} else {
 				subtaskbuttonEl = tasktextEl.createEl("button", {attr:{id:"task_finder_show_subtask_button"}})
@@ -2823,7 +2825,7 @@ class TaskSuggester extends obsidian.SuggestModal {
 			}
 		}
 
-		if (!always_show_checkbox) {
+		if (!always_show_subtasks) {
 			if (match.subtasks && match.subtasks.length > 0) {
 
 				if (this.plugin.settings.expandSubTasks) {
@@ -2859,13 +2861,17 @@ class TaskSuggester extends obsidian.SuggestModal {
 
 		}
 
-		const dt = txtdiv.createEl('div', {cls: `task_view_modal_date`});
+		const taskViewTimeEl = txtdiv.createEl('div', {cls: `task_view_modal_date`});
 
 		// add tags (unique set of file tags and explicit task-tags)
 		let tags = [... new Set([...match.tags?match.tags:[], ...match.file_tags?match.file_tags:[]])].sort()
 
-		if (this.plugin.settings.hideQueryTags & (this.query_tags!=null)) {
-			tags = tags.filter(t => !this.query_tags.includes(t.toLowerCase()))
+		if (this.hide_query_tags!=null) {
+			tags = tags.filter(t => !this.hide_query_tags.includes(t))
+		}
+
+		if (hide_tags!=null) {
+			tags = tags.filter(t => !hide_tags.includes(t))
 		}
 
 		// add tag icons
@@ -2877,6 +2883,9 @@ class TaskSuggester extends obsidian.SuggestModal {
 				for (const found_tag of tags.filter(t => (t==use_tag | t.startsWith(use_tag + "/")))) {
 					const tagidx = tags.indexOf(found_tag)
 					if (tagidx >= 0){ tags.splice(tagidx, 1)}
+
+					// don't add icon in case no icon is set (e.g. to hide tags from the view)
+					if (use_tag_icon == ""){continue}
 
 					const t = this.addTaskIcon(tasktextEl, use_tag_icon, use_icon_color, found_tag)
 					// indicate sub-tags with a underlined icon
@@ -2890,7 +2899,6 @@ class TaskSuggester extends obsidian.SuggestModal {
 
 		const s = tasktextEl.createEl('div', {cls:'task_finder_item_text'});
 		s.innerHTML = this.md2html(match.text.trim())
-
 		if ( match.additional_text ) {
 			const add_txt = tasktextEl.createEl('div', {cls:'task_finder_additional_text_container'});
 
@@ -2921,7 +2929,7 @@ class TaskSuggester extends obsidian.SuggestModal {
 		}
 
 		// add remaining tags
-		const footnote = taskdiv.createEl('div', {cls:'task_finder_item_footnote'});
+		const footnote = tasktextEl.createEl('div', {cls:'task_finder_item_footnote'});
 		if (tags) {
 			const tagcontainer = footnote.createEl('div', {cls:'task_finder_footnote_tag_container'})
 			for ( const tag of tags ) {
@@ -2951,26 +2959,43 @@ class TaskSuggester extends obsidian.SuggestModal {
 				date_str = usedate.fromNow()
 			}
 			if (match.start_date) {
-				dt.setAttribute("data-datesource", '⏱')//match.datesource)
+				taskViewTimeEl.setAttribute("data-datesource", '⏱')//match.datesource)
 
 				// show human date string if time is less than 1 hour ago
-				if (match.start_date.diff(moment(), "minutes") > -60){
-					dt.setText(`${match.start_date.format('HH:mm')}${match.end_date?'-'+match.end_date.format('HH:mm'):''}${print_today_duration?"\n"+date_str:""}`);
+				if (timediff == 0){
+					taskViewTimeEl.createEl("span", {cls:"taskfinder_time"}).setText(`${match.start_date.format('HH:mm')}${match.end_date?'-'+match.end_date.format('HH:mm'):''}${print_today_duration?"\n"+date_str:""}`);
 				} else {
-					dt.setText(`${match.start_date.format('HH:mm')}${match.end_date?'-'+match.end_date.format('HH:mm'):''}`);
+					taskViewTimeEl.createEl("span", {cls:"taskfinder_time"}).setText(`${match.start_date.format('HH:mm')}${match.end_date?'-'+match.end_date.format('HH:mm'):''}`);
 				}
 
-				const in_minutes = match.start_date.diff(moment(), "minutes")
-				if (in_minutes > -60 && in_minutes < 60) {
-					dt.setAttribute("data-less-than-1-hour", true)
+
+				// TODO make this configurable via the settings!
+				if (timediff == 0) {
+					const time_level_colors = { "-60":["red", 3, true], "60":["red", 3], }
+					const in_minutes = match.start_date.diff(moment(), "minutes")
+
+						for (let [tl, styles] of Object.entries(time_level_colors)) {
+							tl = Number(tl)
+							if (styles) {
+								if ((tl > 0 && in_minutes >= 0 && in_minutes < tl) || (tl < 0 && in_minutes < 0&& in_minutes > tl)) {
+									txtdiv.setAttribute("data-task-happens-soon", true)
+									txtdiv.style["box-shadow"] = `0px 0px ${styles[1]?styles[1]:1}px ${styles[0]}`
+									if (styles[2]?styles[2]:false) {
+										txtdiv.style["outline"] = `${styles[1]?styles[1]:1}px dashed var(--background-primary)`
+									}
+									txtdiv.style["background"] = `var(--background-secondary-alt)`
+									break
+								}
+							}
+						}
 				}
 
 			} else if (usedate.isBefore()) {
-				//dt.setText("!")
+				//taskViewTimeEl.setText("!")
 			}
-			dt.setAttribute("data-is-before", usedate.isBefore())
+			taskViewTimeEl.setAttribute("data-is-before", usedate.isBefore())
 
-			dt.setAttribute("data-checked", match.meta.task == "x")
+			taskViewTimeEl.setAttribute("data-checked", match.meta.task == "x")
 		}
 
 		// render subtasks
@@ -3027,6 +3052,37 @@ class TaskSuggester extends obsidian.SuggestModal {
 			}
 		}
 
+
+		if (compact) {
+			const datestr = match.date?.format("dd DD.MMM")
+			if (datestr) {
+				let taskDateEl
+				// insert inline-date in case compact view is requested
+				if (this._last_added_date != datestr) {
+					taskDateEl = document.body.createEl("span", {cls:"task_finder_compact_inline_date", text:datestr})
+					this._last_added_date = datestr
+				} else {
+					taskDateEl = document.body.createEl("span", {cls:"task_finder_compact_inline_date", text:" ".repeat(datestr.length)})
+				}
+				checkboxIconEl.after(taskDateEl)
+				let timetext;
+				if (moment().isSame(match.date, "day")) {
+					timetext = null // humanized time is automatically added to todays entries!
+				} else if (moment().add(-1, "day").isSame(match.date, "day")) {
+					timetext = "yesterday"
+				} else if (moment().add(1, "day").isSame(match.date, "day")) {
+					timetext = "tomorrow"
+				} else {
+					timetext = (match.date?match.date.fromNow():null)
+				}
+
+				const taskDateFromNowEl = document.body.createEl("span", {cls:"task_finder_compact_inline_humanized_date", text:timetext})
+				taskViewTimeEl.append(taskDateFromNowEl)
+			}
+
+		}
+
+
 		return taskContainerEl
 	}
 
@@ -3048,30 +3104,50 @@ class TaskSuggester extends obsidian.SuggestModal {
   }
 
   // Renders each suggestion item.
-  renderSuggestion(matches, el) {
+  renderSuggestion(
+		matches,
+		el,
+		options={}
+	) {
+
+	const compact = options["compact"]
+	const render_dummy_today = options["render_dummy_today"]
+
 	let [grp, grp_matches] = matches
 
 	// create a dummy today entry if no tasks for today have been defined
 	// TODO avoid duplication of code in here...
-	if (!this.today_rendered & this.plugin.settings.renderDummyToday & (grp != null) & this.query_contains_today){
-		if (grp.isSame(this.closest_day_to_today)){
-			const dummyel = this.getStickyHeader(el, moment())[1].createEl("div", {cls:"tasks_of_today"})
-			const todaydiv = dummyel.createEl('div', {cls: 'task_suggestion_header'});
-			todaydiv.createEl('div', {cls: 'task_suggestion_header_left', text: " " + moment().format("dd, DD")});
-			todaydiv.createEl('div', {cls: 'task_suggestion_header_center'});
-			todaydiv.createEl('div', {cls: 'task_suggestion_header_right', text: "today "});
-			const dummytextEl = dummyel.createEl('div', {cls: 'task_finder_today_dummy_entry'})
-			this.addTaskIcon(dummytextEl, "lucide-tent-tree", null, null, "Nice... nothing to do today!")
+	if (!compact) {
+		if (!this.today_rendered && (this.plugin.settings.renderDummyToday && render_dummy_today != false) && (grp != null) && this.query_contains_today){
+			if (grp.isSame(this.closest_day_to_today)){
+				const dummyel = this.getStickyHeader(el, moment())[1].createEl("div", {cls:"tasks_of_today"})
+				const todaydiv = dummyel.createEl('div', {cls: 'task_suggestion_header'});
+				todaydiv.createEl('div', {cls: 'task_suggestion_header_left', text: " " + moment().format("dd, DD")});
+				todaydiv.createEl('div', {cls: 'task_suggestion_header_center'});
+				todaydiv.createEl('div', {cls: 'task_suggestion_header_right', text: "today "});
+				const dummytextEl = dummyel.createEl('div', {cls: 'task_finder_today_dummy_entry'})
+				this.addTaskIcon(dummytextEl, "lucide-tent-tree", null, null, "Nice... nothing to do today!")
 
-			this.today_rendered = true
+				this.today_rendered = true
+			}
 		}
 	}
 	// quick exit in case there are not tasks for the day
 	// (required to trigger rendering of the dummy-today entry in case no tasks are found in the query
-	if (grp_matches.length == 0) {return}
+	if (grp_matches.length == 0 && (!compact || !render_dummy_today)) {return}
 
 	// get monthly (sticky) headers and create item container
-	el = this.getStickyHeader(el, grp)[1].createEl("div", {cls:"task_finder suggestion-item"})
+	if (!compact) {
+		// create individual month headers
+		el = this.getStickyHeader(el, grp)[1].createEl("div", {cls:"task_finder suggestion-item"})
+	} else {
+		// create a single header for all items
+		if (grp && grp_matches.length > 0) {
+			el = this.getStickyHeader(el, grp?.year().toString())[1].createEl("div", {cls:"task_finder suggestion-item compact"})
+		} else {
+			el = this.getStickyHeader(el, " ")[1].createEl("div", {cls:"task_finder suggestion-item compact"})
+		}
+	}
 
 	let header_txt = "???"
 	let header_txt_right = "???"
@@ -3081,30 +3157,46 @@ class TaskSuggester extends obsidian.SuggestModal {
 
 
 	// check grouping behavior and assign headers accordingly
-	let is_today = false;
 	let day = (grp==null)?null:moment(grp)
-	if (!day) {
-		header_txt = ""
-		header_txt_right = `(${grp_matches.length} ${grp_matches.length > 1?'tasks':'task'})`
-	} else if (day.isValid()) {
-		is_today = moment(day).isSame(moment(), "day")
-		header_txt = `${day.format("dd, DD")}`
-		header_txt_right = (is_today)?"today":moment(day).fromNow()
-	}
 
+	const is_today = (day?moment(day).isSame(moment(), "day"):false)
 	// add class suffix to tasks of today
-	if (is_today){
+	if (is_today && grp_matches.length > 0){
 		el.className = el.className + ' tasks_of_today'
 		this.today_rendered = true
 	}
 
-	// create unique sticky headers for each day
-	const [header, daytaskel] = this.getStickyHeader(el, moment(grp), "YYYYMMDD", "", "task_suggestion_header")
-	header.setText("")
+	let daytaskel;
+	let header;
 
-	header.createEl('div', {cls: 'task_suggestion_header_left', text: header_txt});
-	header.createEl('div', {cls: 'task_suggestion_header_center'});
-	header.createEl('div', {cls: 'task_suggestion_header_right', text: header_txt_right});
+	if (!compact) {
+		if (!day) {
+			header_txt = ""
+			header_txt_right = `(${grp_matches.length} ${grp_matches.length > 1?'tasks':'task'})`
+		} else if (day.isValid()) {
+			header_txt = `${day.format("dd, DD")}`
+			header_txt_right = (is_today)?"today":moment(day).fromNow()
+		}
+
+		[header, daytaskel] = this.getStickyHeader(el, moment(grp), "YYYYMMDD", "", "task_suggestion_header")
+		header.setText("")
+
+		header.createEl('div', {cls: 'task_suggestion_header_left', text: header_txt});
+		header.createEl('div', {cls: 'task_suggestion_header_center'});
+		header.createEl('div', {cls: 'task_suggestion_header_right', text: header_txt_right});
+	} else {
+		if (!day) {
+			daytaskel = el.createEl("div", {cls:"inline_compact_unscheduled_container"})
+		} else {
+			daytaskel = el.createEl("div")
+			if (grp.isSame(this.closest_day_to_today) && !this.today_rendered && (this.plugin.settings.renderDummyToday && render_dummy_today != false) && this.query_contains_today){
+				const dummyTodayEl = document.body.createEl("div", {text:moment().format("dd, DD.MMM YYYY"), cls:"tasks_of_today task_finder_today_dummy_entry_compact"})
+				this.addTaskIcon(dummyTodayEl.createEl("span"), "lucide-tent-tree", null, null, "Nice... nothing to do today!")
+				this.today_rendered = true
+				if (day.isBefore(moment())) { daytaskel.after(dummyTodayEl) } else {daytaskel.before(dummyTodayEl) }
+			}
+		}
+	}
 
 	// count number of range-items in the group
 	let n_range_items = 0
@@ -3122,19 +3214,20 @@ class TaskSuggester extends obsidian.SuggestModal {
 		if (match.date_range_pos == "start") {
 			range_start_items.push(match)
 		} else {
-			this.renderTask(match, daytaskel)
+			this.renderTask(match, daytaskel, options)
 		}
 
 	}
 
 	// render range-start items
 	// (subtract number of "start items" in reverse to handle case where multiple ranges start at the same day
+	const range_id = crypto.randomUUID()
 	for (let nstart = 0; nstart < range_start_items.length; nstart++) {
 		const match = range_start_items[nstart];
 		match.range_item_number[0] = (n_range_items - range_start_items.length + nstart)
-		const itemEl = this.renderTask(match, daytaskel)
+		match.range_item_uuid[0] = range_id
+		const itemEl = this.renderTask(match, daytaskel, options)
 	}
-
   };
 
   onChooseSuggestion(task, evt) {
@@ -3466,7 +3559,6 @@ function refreshAutocomplete(plugin, content) {
 }
 
 async function refreshTaskCache(plugin) {
-
 	const startTime = performance.now();
 	const number_of_updated_files = await getTasks(plugin, checked=plugin.settings.includeStatus)
 	refreshAutocomplete(plugin, plugin.taskCache)
@@ -3485,6 +3577,7 @@ async function refreshTaskCache(plugin) {
 
 		plugin.refresh_notice = new obsidian.Notice(msg);
 	}
+	return number_of_updated_files
 }
 
 function getUpdateTaskContentProcessor(task, txt) {
@@ -3899,40 +3992,79 @@ class TaskFinder extends obsidian.Plugin {
 		);
 		this.codeBLockProcessor = this.registerMarkdownCodeBlockProcessor('taskfinder', (source, el, ctx) => {
 		    const rows = source.split('\n');
-			let header, query, options;
+			let query, optionlist;
 
-			if (rows.length > 3 | rows.length < 1) {
-				new obsidian.Notice("TaskFinder code-block must contain 1, 2 or 3 lines: 1: Query, 2: Header, 3: Options");
-				throw new Error("Unable to parse TaskFinder code-block content.")
+			const options = {
+				"status": "collapsed",
+				"style": "callout",
+				"subtasks": "collapsed",
 			}
 
-			[query, header, options] = rows;
-			if (options) {options = options.split(",")} else {options = []}
+
+			try {
+				[query, ...optionlist] = rows;
+				if (optionlist) {
+					for (const o of optionlist) {
+						for (const oo of o.split(";")){
+							const [key, val] = oo.split(/[:=]/)
+							options[key.trim()] = val.trim()
+						}
+					}
+				}
+			} catch (e) {
+				new obsidian.Notice(`${e}`);
+				throw new Error("Unable to parse TaskFinder code-block content. ")
+			}
 
 			el.empty();
 			el.className = "taskfinder_inline_block"
 			const detailsEl = el.createEl("details", {cls:"task_finder_callout_details"})
 			const summaryEl = detailsEl.createEl("summary", {cls:"task_finder_callout_summary"})
 			obsidian.setIcon(summaryEl, "search-check") // set lucide icon
-			const titleEl = summaryEl.createEl("span", {text: header?header:`TaskFinder Query: ${query}`, cls:"task_finder_callout_title"})
-			const container = detailsEl.createEl("div", {cls: "taskfinder_inline_content"})
+			const titleEl = summaryEl.createEl("span", {text: options.title?options.title:`TaskFinder Query: ${query}`, cls:"task_finder_callout_title"})
 
-			detailsEl.open = (options.includes("open"))?true:false
+			const container = detailsEl.createEl("div", {cls: "taskfinder_inline_content"})
+			if (options.style == "inline") {
+				options.status = "open"
+				el.classList.add("inline_style")
+				container.classList.add("inline_style")
+				summaryEl.classList.add("inline_style")
+				el.id = "inline_style"
+				}
+
+			detailsEl.open = options.status == "open"
 
 			// set max-height for inline content based on options
-			let height = options.find((s)=>s.startsWith("height="))
+			let height = options.height
 			// todo find out how to properly use units relative to the editor-width
-			if (!height) {height = "40vh"} else {height=height.slice(7).replace("%", "vh")}
-			container.style["max-height"] = height
+			if (!height) {
+				height = "40vh"
+			} else if (["max-content", "full", "all"].includes(options.height)) {
+				container.style["min-height"] = "max-content"
+			} else {
+				height=height.replace("%", "vh")
+			}
 
+			container.style["max-height"] = height
 			// callback to trigger fetching tasks and render results
 			function getCallback (plugin, detailsEl, container, query) {
 				 //IIFE pattern to allow async call here´
 				return (async (event) => {
-					if (detailsEl.open) {
-						refreshTaskCache(plugin).then(()=>{
-							container.empty()
+					// register interval to refresh inline-queries
+					if (!detailsEl.taskfinder_interval_id) {
+						detailsEl.taskfinder_interval_id = plugin.registerInterval(
+						  window.setInterval(() => {getCallback(plugin, detailsEl, container, query)()}, plugin.settings.viewUpdateInterval*1000)
+						);
+					}
+					// clear periodic updates in case the file containing the code-block is not open (or callout is closed)
+					if (!detailsEl.open || !plugin.app.workspace.getLeavesOfType("markdown").some(leaf => leaf.view.file?.path === ctx.sourcePath)) {
+						window.clearInterval(detailsEl.taskfinder_interval_id)
+						detailsEl.taskfinder_interval_id = null
+					}
 
+					if (detailsEl.open) {
+						refreshTaskCache(plugin).then((number_of_updated_files)=>{
+							container.empty()
 							const ts = new TaskSuggester(plugin)
 							ts.codeBlockEl = detailsEl
 							// to allow dynamic-re fetching by triggering the 'input' event on the inputEl
@@ -3943,7 +4075,12 @@ class TaskFinder extends obsidian.Plugin {
 							}
 
 							for (const sug of ts.getSuggestions(query)){
-								ts.renderSuggestion(sug, container)
+								ts.renderSuggestion(sug, container, {
+									compact:["inline", "compact"].includes(options.style),
+									always_show_subtasks:["visible", "true"].includes(options.subtasks),
+									render_dummy_today:["visible", "true"].includes(options.today),
+									hide_tags:options.hide_tags?.split(",")
+									})
 
 							};
 						});
@@ -3954,6 +4091,7 @@ class TaskFinder extends obsidian.Plugin {
 			this.registerEvent(
 				app.metadataCache.on('resolved', getCallback(this, detailsEl, container, query))
 			)
+
 		});
 
 
