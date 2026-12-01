@@ -2709,6 +2709,7 @@ class TaskSuggester extends obsidian.SuggestModal {
 		hide_tags=null,
 	}={}
 	) {
+
 		if (always_show_checkbox && always_show_subtasks == null) {always_show_subtasks = true}
 
   		const taskContainerEl = el.createEl('div', {cls:'task_suggestion_container'});
@@ -2948,11 +2949,13 @@ class TaskSuggester extends obsidian.SuggestModal {
 			}
 		}
 
+		let show_reltime
 		if ( match.date || (match.parent_task && match.parent_task.date)) {
 			const usedate = (match.date?match.date:match.parent_task.date)
 			let date_str;
-			const timediff = usedate.diff(moment(), "days")
-			if (timediff == 0) {
+			const is_today = usedate.isSame(moment(), "day");
+
+			if (is_today) {
 				if (match.start_date) {
 					date_str = moment.duration(match.start_date.diff(moment())).humanize(true)
 				} else (
@@ -2961,11 +2964,14 @@ class TaskSuggester extends obsidian.SuggestModal {
 			} else {
 				date_str = usedate.fromNow()
 			}
+
 			if (match.start_date) {
+				show_reltime = is_today || Math.abs(match.start_date.diff(moment(), "hours")) < 24;
+
 				taskViewTimeEl.setAttribute("data-datesource", '⏱')//match.datesource)
 
 				// show humanized relative date string if task happens today
-				if (timediff == 0 && print_today_duration){
+				if (show_reltime && print_today_duration){
 					// elements with the class 'taskfinder_reltime_update' are dynamically updated to represent relative time to now!
 					const relTimeDiv = taskViewTimeEl.createEl("span", {cls:"taskfinder_time taskfinder_reltime_update"})
 					relTimeDiv.setText(`${match.start_date.format('HH:mm')}${match.end_date?'-'+match.end_date.format('HH:mm'):''}${"\n"+date_str}`);
@@ -2980,7 +2986,7 @@ class TaskSuggester extends obsidian.SuggestModal {
 
 
 				// TODO make this configurable via the settings!
-				if (timediff == 0) {
+				if (show_reltime) {
 					const time_level_colors = { "-60":["red", 3, true], "60":["red", 3], }
 					const in_minutes = match.start_date.diff(moment(), "minutes")
 
@@ -3076,8 +3082,8 @@ class TaskSuggester extends obsidian.SuggestModal {
 				}
 				checkboxIconEl.after(taskDateEl)
 				let timetext;
-				if (moment().isSame(match.date, "day")) {
-					timetext = null // humanized time is automatically added to todays entries!
+				if (show_reltime) {
+					timetext = null // humanized time is automatically added to entries within 'show_reltime' period!
 				} else if (moment().add(-1, "day").isSame(match.date, "day")) {
 					timetext = "yesterday"
 				} else if (moment().add(1, "day").isSame(match.date, "day")) {
