@@ -1655,6 +1655,7 @@ class TaskSuggester extends obsidian.SuggestModal {
 
 		if (match.multidates) {
 			match.range_item_number = [0]
+			match.range_item_uuid = [0]
 			match.date_range_pos = "start"
 			// match date is the next occurance of the repeated task!
 			for (const newdate of match.multidates) {
