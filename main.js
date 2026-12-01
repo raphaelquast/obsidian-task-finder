@@ -27,7 +27,7 @@ const DEFAULT_SETTINGS = {
 	"expandSubTasks":false,
 	"showDifferentDatedSubTasksInDropdown":true,
 	"requireControlClick":false,
-	"queryDropdownOptions":[]
+	"queryDropdownOptions":[["~?x", "todo"], ["?x", "done"]],
 }
 
 const RANGE_COLOR_CYCLE = [
@@ -3648,8 +3648,6 @@ function createQueryDropdown(plugin, el) {
 	queryDropdown.selectEl.className = "task_finder_query_dropdown"
 
 	queryDropdown.addOption("", "")
-	queryDropdown.addOption("~?x", "todo")
-	queryDropdown.addOption("?x", "done")
 
 	for (const [n, q] of plugin.settings.queryDropdownOptions) {
 		queryDropdown.addOption(q, n)
