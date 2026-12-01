@@ -2709,7 +2709,6 @@ class TaskSuggester extends obsidian.SuggestModal {
 		hide_tags=null,
 	}={}
 	) {
-
 		if (always_show_checkbox && always_show_subtasks == null) {always_show_subtasks = true}
 
   		const taskContainerEl = el.createEl('div', {cls:'task_suggestion_container'});
@@ -2965,9 +2964,16 @@ class TaskSuggester extends obsidian.SuggestModal {
 			if (match.start_date) {
 				taskViewTimeEl.setAttribute("data-datesource", '⏱')//match.datesource)
 
-				// show human date string if time is less than 1 hour ago
-				if (timediff == 0){
-					taskViewTimeEl.createEl("span", {cls:"taskfinder_time"}).setText(`${match.start_date.format('HH:mm')}${match.end_date?'-'+match.end_date.format('HH:mm'):''}${print_today_duration?"\n"+date_str:""}`);
+				// show humanized relative date string if task happens today
+				if (timediff == 0 && print_today_duration){
+					// elements with the class 'taskfinder_reltime_update' are dynamically updated to represent relative time to now!
+					const relTimeDiv = taskViewTimeEl.createEl("span", {cls:"taskfinder_time taskfinder_reltime_update"})
+					relTimeDiv.setText(`${match.start_date.format('HH:mm')}${match.end_date?'-'+match.end_date.format('HH:mm'):''}${"\n"+date_str}`);
+
+					// add task-date to div so we can dynamically calculate relative times
+					relTimeDiv.setAttribute("data-start-date", match.start_date.format())
+					relTimeDiv.setAttribute("data-static-text", `${match.start_date.format('HH:mm')}${match.end_date?'-'+match.end_date.format('HH:mm'):''}`)
+
 				} else {
 					taskViewTimeEl.createEl("span", {cls:"taskfinder_time"}).setText(`${match.start_date.format('HH:mm')}${match.end_date?'-'+match.end_date.format('HH:mm'):''}`);
 				}
@@ -3916,11 +3922,6 @@ class TaskFinderView extends obsidian.ItemView {
 			app.metadataCache.on('resolved', async () => { await this.reRenderSuggestions() })
 		)
 
-		// periodically update view to show correct times
-		if (this.plugin.settings.viewUpdateInterval > 0) {
-			this.triggerPeriodicUpdates()
-		}
-
 		await this.reRenderSuggestions()
 
     }
@@ -3930,30 +3931,6 @@ class TaskFinderView extends obsidian.ItemView {
 		await this.renderSuggesterQueryResult(this.suggester, this.suggestionContainerEl, this.inputEl.value?this.inputEl.value:"")
 		// maintain scroll position as good as possible...
 		window.requestAnimationFrame(() => { this.suggestionContainerEl.scrollTop = init_scroll_top} )
-	}
-
-	triggerPeriodicUpdates(){
-		const view = this
-
-		// ensure that we have only a single update-scheduler running
-		if (view.periodic_re_render_id) {
-			clearTimeout(view.periodic_re_render_id)
-		}
-
-		function scheduleNext() {
-			if (view.plugin.settings.viewUpdateInterval > 0) {
-				view.periodic_re_render_id = setTimeout(() => {
-					view.reRenderSuggestions()
-					scheduleNext(); // Schedule the next run after completion
-				}, view.plugin.settings.viewUpdateInterval*1000);
-			} else {
-				if (view.periodic_re_render_id) {
-					clearTimeout(view.periodic_re_render_id)
-				}
-			}
-		}
-		scheduleNext()
-
 	}
 
 	async onClose() {
@@ -3978,6 +3955,20 @@ class TaskFinder extends obsidian.Plugin {
 
 		await this.loadSettings();
 		this.addSettingTab(new SettingTab(this.app, this));
+
+		// update text of divs that shows relative time to now
+		if (this.settings.viewUpdateInterval > 0) {
+			this.registerInterval(
+				window.setInterval(() => {
+					for (const divToUpdate of document.getElementsByClassName("taskfinder_reltime_update")) {
+						const rel_time_str = moment(divToUpdate.getAttribute("data-start-date")).fromNow()
+						divToUpdate.setText(`${divToUpdate.getAttribute("data-static-text")}${"\n"+rel_time_str}`);
+						}
+					},
+				this.settings.viewUpdateInterval*10)
+			);
+		};
+
 
 		this.addCommand({
 		  id: 'find-tasks',
@@ -4057,18 +4048,6 @@ class TaskFinder extends obsidian.Plugin {
 			function getCallback (plugin, detailsEl, container, query) {
 				 //IIFE pattern to allow async call here´
 				return (async (event) => {
-					// register interval to refresh inline-queries
-					if (!detailsEl.taskfinder_interval_id) {
-						detailsEl.taskfinder_interval_id = plugin.registerInterval(
-						  window.setInterval(() => {getCallback(plugin, detailsEl, container, query)()}, plugin.settings.viewUpdateInterval*1000)
-						);
-					}
-					// clear periodic updates in case the file containing the code-block is not open (or callout is closed)
-					if (!detailsEl.open || !plugin.app.workspace.getLeavesOfType("markdown").some(leaf => leaf.view.file?.path === ctx.sourcePath)) {
-						window.clearInterval(detailsEl.taskfinder_interval_id)
-						detailsEl.taskfinder_interval_id = null
-					}
-
 					if (detailsEl.open) {
 						refreshTaskCache(plugin).then((number_of_updated_files)=>{
 							container.empty()
@@ -4147,16 +4126,6 @@ class TaskFinder extends obsidian.Plugin {
 		// refresh cache whenever new settings are written
 		// (override saveData to implement it also for builtin settings types)
 		await super.saveData(data)
-
-		// re-trigger time interval for leaf-re-rendering
-		const { workspace } = this.app;
-		const leaves = workspace.getLeavesOfType(VIEW_NAME);
-
-		if (leaves.length > 0) {
-		  // A leaf with our view already exists, use that
-		  leaves[0].view.triggerPeriodicUpdates()
-		}
-
 	}
 
 
