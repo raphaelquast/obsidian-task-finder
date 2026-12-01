@@ -1920,16 +1920,16 @@ class TaskSuggester extends obsidian.SuggestModal {
 	if ( excludedtagmatch ) {
 		for (i in excludedtagmatch) {
 			query = query.replace(excludedtagmatch[i], "")
-			excludedtagmatch[i] = excludedtagmatch[i].slice(1).trim().toLowerCase()
+			excludedtagmatch[i] = excludedtagmatch[i].slice(1).trim()
 			}
 
 		function checkexcludedtags(task) {
 			return excludedtagmatch.every( ( tag ) => {
 				if ( task.file_tags ) {
-					if (task.file_tags.some((t) => t.toLowerCase() == tag.toLowerCase())) { return false }
+					if (task.file_tags.some((t) => compareTags(t, tag))) { return false }
 				}
 				if ( task.tags ) {
-					if (task.tags.some((t) => t.toLowerCase() == tag.toLowerCase())) { return false }
+					if (task.tags.some((t) => compareTags(t, tag))) { return false }
 				}
 				return true
 			})
@@ -1943,16 +1943,16 @@ class TaskSuggester extends obsidian.SuggestModal {
 	if ( tagmatch ) {
 		for (i in tagmatch) {
 			query = query.replace(tagmatch[i], "")
-			tagmatch[i] = tagmatch[i].trim().toLowerCase()
+			tagmatch[i] = tagmatch[i].trim()
 			}
 
 		function checktags(task) {
 			return tagmatch.every( ( tag ) => {
 				if ( task.file_tags ) {
-					if (task.file_tags.some((t) => t.toLowerCase() == tag.toLowerCase())) { return true }
+					if (task.file_tags.some((t) => compareTags(t, tag))) { return true }
 				}
 				if ( task.tags ) {
-					if (task.tags.some((t) => t.toLowerCase() == tag.toLowerCase())) { return true }
+					if (task.tags.some((t) => compareTags(t, tag))) { return true }
 				}
 			})
 		}
@@ -3657,6 +3657,11 @@ function createQueryDropdown(plugin, el) {
 	queryDropdown.setValue("~?x")
 	return queryDropdown
 
+}
+
+function compareTags(tag1, tag2) {
+	// todo find better way to compare tags such that sub-tasks are properly considered!
+	return  tag1.startsWith(tag2) && tag1.split("/")[0] == tag2.split("/")[0]
 }
 
 class TaskFinderView extends obsidian.ItemView {
