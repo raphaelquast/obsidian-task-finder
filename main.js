@@ -942,7 +942,7 @@ function sortByTime(a, b) {
 		} else {
 		// sort non-prioritized same-day tasks aphabetically
 		// TODO chooose same-day non-priority sorting in settings?
-			return a.text.localeCompare(b.text)
+			return a.text?.localeCompare(b.text)
 		}
 	} else {
 		return adate - bdate
