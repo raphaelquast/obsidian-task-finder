@@ -2025,32 +2025,24 @@ class TaskSuggester extends obsidian.SuggestModal {
 	use_content = use_content.filter(check);
 
 
-	this.closest_day_to_today = null; // closest day-group to today (used to insert the dummy-today group)
-	let diff_to_today;
+
 	let today = moment()
 	let check_diff;
 
 	let grouped = [];
-	let unscheduled = []
-
+	let unscheduled = [];
+	this.today_tasks_added = false;
 	for (const match of use_content) {
 		if (!match.date) {
 			unscheduled.push(match)
 		} else {
-			this.today_tasks_found = match.date.isSame(today, "day")
 
-			// evaluate the closest group to "today"
-			check_diff = Math.abs(today.diff(match.date, "days"))
-
-			if (diff_to_today == null) {
-				diff_to_today = check_diff
-				this.closest_day_to_today = match.date.clone()
+			if (!this.today_tasks_added && match.date.isAfter(today, "day")) {
+				this.today_tasks_added = match.date.isSame(today, "day")
+				grouped.push([today, []])
+				this.today_tasks_added = true
 			}
 
-			if (check_diff < diff_to_today) {
-				diff_to_today = check_diff
-				this.closest_day_to_today = match.date.clone()
-			}
 			if (match.date.isSame(today, "day")){
 				this.today_rendered = true
 			}
@@ -2063,7 +2055,6 @@ class TaskSuggester extends obsidian.SuggestModal {
 			}
 		}
 	}
-
 	if (unscheduled.length > 0) {
 		grouped.push([null, unscheduled])
 	}
@@ -2090,9 +2081,9 @@ class TaskSuggester extends obsidian.SuggestModal {
 
 	// update suggester values
 	refreshAutocomplete(this.plugin, use_content)
+
 	if (grouped.length == 0) {
 		grouped.push([today, []])
-		this.closest_day_to_today = today
 	}
 	return grouped
 
@@ -3128,6 +3119,28 @@ class TaskSuggester extends obsidian.SuggestModal {
 
   }
 
+  addDummyTodayEntry(el, grp, compact) {
+
+	if (!this.today_rendered && (grp != null) && this.query_contains_today){
+		if (!compact) {
+			const dummyel = this.getStickyHeader(el, moment())[1].createEl("div", {cls:"tasks_of_today"})
+			const todaydiv = dummyel.createEl('div', {cls: 'task_suggestion_header'});
+			todaydiv.createEl('div', {cls: 'task_suggestion_header_left', text: " " + moment().format("dd, DD")});
+			todaydiv.createEl('div', {cls: 'task_suggestion_header_center'});
+			todaydiv.createEl('div', {cls: 'task_suggestion_header_right', text: "today "});
+			const dummytextEl = dummyel.createEl('div', {cls: 'task_finder_today_dummy_entry'})
+			this.addTaskIcon(dummytextEl, "lucide-tent-tree", null, null, "Nice... nothing to do today!")
+		} else {
+			const daytaskel = el.createEl("div", {text:moment().format("dd, DD.MMM YYYY"), cls:"tasks_of_today task_finder_today_dummy_entry_compact"})
+			this.addTaskIcon(daytaskel.createEl("span"), "lucide-tent-tree", null, null, "Nice... nothing to do today!")
+
+		}
+
+		this.today_rendered = true
+	}
+
+  }
+
   // Renders each suggestion item.
   renderSuggestion(
 		matches,
@@ -3139,27 +3152,10 @@ class TaskSuggester extends obsidian.SuggestModal {
 	const render_dummy_today = options["render_dummy_today"]
 
 	let [grp, grp_matches] = matches
+	// check grouping behavior and assign headers accordingly
+	let day = (grp==null)?null:moment(grp)
 
-	// create a dummy today entry if no tasks for today have been defined
-	// TODO avoid duplication of code in here...
-	if (!compact) {
-		if (!this.today_rendered && (this.plugin.settings.renderDummyToday && render_dummy_today != false) && (grp != null) && this.query_contains_today){
-			if (grp.isSame(this.closest_day_to_today)){
-				const dummyel = this.getStickyHeader(el, moment())[1].createEl("div", {cls:"tasks_of_today"})
-				const todaydiv = dummyel.createEl('div', {cls: 'task_suggestion_header'});
-				todaydiv.createEl('div', {cls: 'task_suggestion_header_left', text: " " + moment().format("dd, DD")});
-				todaydiv.createEl('div', {cls: 'task_suggestion_header_center'});
-				todaydiv.createEl('div', {cls: 'task_suggestion_header_right', text: "today "});
-				const dummytextEl = dummyel.createEl('div', {cls: 'task_finder_today_dummy_entry'})
-				this.addTaskIcon(dummytextEl, "lucide-tent-tree", null, null, "Nice... nothing to do today!")
-
-				this.today_rendered = true
-			}
-		}
-	}
-	// quick exit in case there are not tasks for the day
-	// (required to trigger rendering of the dummy-today entry in case no tasks are found in the query
-	if (grp_matches.length == 0 && (!compact || !render_dummy_today)) {return}
+	let daytaskel
 
 	// get monthly (sticky) headers and create item container
 	if (!compact) {
@@ -3167,12 +3163,23 @@ class TaskSuggester extends obsidian.SuggestModal {
 		el = this.getStickyHeader(el, grp)[1].createEl("div", {cls:"task_finder suggestion-item"})
 	} else {
 		// create a single header for all items
-		if (grp && grp_matches.length > 0) {
+		if (grp) {
 			el = this.getStickyHeader(el, grp?.year().toString())[1].createEl("div", {cls:"task_finder suggestion-item compact"})
 		} else {
 			el = this.getStickyHeader(el, " ")[1].createEl("div", {cls:"task_finder suggestion-item compact"})
 		}
 	}
+
+	// quick exit in case there are not tasks for the day
+	// (required to trigger rendering of the dummy-today entry in case no tasks are found in the query
+	if (grp?.isSame(moment(), "day") && grp_matches.length == 0) {
+		if ((this.plugin.settings.renderDummyToday && render_dummy_today != false)) {
+			this.addDummyTodayEntry(el, grp, compact)
+		};
+
+		return
+		}
+
 
 	let header_txt = "???"
 	let header_txt_right = "???"
@@ -3181,9 +3188,6 @@ class TaskSuggester extends obsidian.SuggestModal {
 	el.className = `task_finder ${el.className}`
 
 
-	// check grouping behavior and assign headers accordingly
-	let day = (grp==null)?null:moment(grp)
-
 	const is_today = (day?moment(day).isSame(moment(), "day"):false)
 	// add class suffix to tasks of today
 	if (is_today && grp_matches.length > 0){
@@ -3191,7 +3195,6 @@ class TaskSuggester extends obsidian.SuggestModal {
 		this.today_rendered = true
 	}
 
-	let daytaskel;
 	let header;
 
 	if (!compact) {
@@ -3214,13 +3217,8 @@ class TaskSuggester extends obsidian.SuggestModal {
 			daytaskel = el.createEl("div", {cls:"inline_compact_unscheduled_container"})
 		} else {
 			daytaskel = el.createEl("div")
-			if (grp.isSame(this.closest_day_to_today) && !this.today_rendered && (this.plugin.settings.renderDummyToday && render_dummy_today != false) && this.query_contains_today){
-				const dummyTodayEl = document.body.createEl("div", {text:moment().format("dd, DD.MMM YYYY"), cls:"tasks_of_today task_finder_today_dummy_entry_compact"})
-				this.addTaskIcon(dummyTodayEl.createEl("span"), "lucide-tent-tree", null, null, "Nice... nothing to do today!")
-				this.today_rendered = true
-				if (day.isBefore(moment())) { daytaskel.after(dummyTodayEl) } else {daytaskel.before(dummyTodayEl) }
-			}
 		}
+
 	}
 
 	// count number of range-items in the group
@@ -3253,6 +3251,7 @@ class TaskSuggester extends obsidian.SuggestModal {
 		match.range_item_uuid[0] = range_id
 		const itemEl = this.renderTask(match, daytaskel, options)
 	}
+
   };
 
   onChooseSuggestion(task, evt) {
@@ -3724,7 +3723,7 @@ class TaskFinderView extends obsidian.ItemView {
 
 				// CREATE TIMELINE VIEW
 				// only add dated items
-				if (moment.isMoment(sug[0])) {
+				if (moment.isMoment(sug[0]) && sug[1].length > 0) {
 
 					if (curryear != sug[0].format("YYYY")) {
 						curryear = sug[0].format("YYYY")
