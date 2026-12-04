@@ -417,18 +417,17 @@ div[id^='taskfinder_container_'], div[id*='taskfinder_container_']{
 /* ------------------ VIEW --------------- */
 
 .workspace-split.mod-right-split {
-	min-width:570px
+	/*min-width:570px*/
 }
 
 .taskfinder_view_content{
 	display:flex;
 	flex-direction:column;
-	justify-content:flex-end;
-	margin-left:auto;
-	max-width:max-content;
+	align-self:flex-end;
 	margin-right:5px;
 	overflow:hidden;
 	min-height:calc(100% - 50px);
+	width:100%;
 }
 
 #taskfinder_view_container {
@@ -445,6 +444,7 @@ div[id^='taskfinder_container_'], div[id*='taskfinder_container_']{
 .taskfinder_view_input_container {
 	display:flex;
 	flex-direction:row;
+
 }
 .taskfinder_view_input_container .search-input-container {
 	flex:1;
@@ -1057,8 +1057,11 @@ details[open]::details-content {
 	display: flex;
 	flex-direction: column;
 	margin-left:5px;
-	min-width:500px;
-	max-width:500px;
+	flex-grow:1;
+	flex-shrink:1;
+	flex-basis:auto;
+	min-width:min-content;
+	max-width:max-content;
 	}
 
 
@@ -1068,13 +1071,18 @@ details[open]::details-content {
 }
 
 #taskfinder_timeline{
-	display:inline-flex;
+	/*display:inline-flex;
 	flex-wrap:wrap;
-	overflow:scroll;
+	flex:1;
+	*/
+	overflow-y:scroll;
 	padding-bottom:50px;
-	border-top-left-radius: 15px;
-	border-bottom-left-radius: 15px;
-	flex: 1;
+	display:inline-grid;
+	grid-template-columns: repeat(auto-fit, 65px);
+	flex-grow:10;
+	flex-basis:70px;
+	justify-content: end;
+	min-width:70px;
 }
 
 #taskfinder_timeline::-webkit-scrollbar {
@@ -1088,25 +1096,30 @@ details[open]::details-content {
 .taskfinder_timeline_year_container{
 	display: flex;
 	flex-direction: column;
-	background: var(--background-primary);
-	margin-top: 5px;
 	margin-bottom: 5px;
 	align-items: center;
 	font-weight: bold;
 	border-top-left-radius: 15px;
 	border-bottom-left-radius: 15px;
 	margin-left:5px;
-
+	overflow:clip;
 }
 
 .taskfinder_timeline_year_header{
 	padding-left: 4px;
 	padding-top: 10px;
+	position:sticky;
+	top:0px;
+	background:var(--background-primary);
+	width:100%;
+	z-index:100;
 }
 
 .taskfinder_timeline_year_items {
 	display: flex;
 	flex-direction: column;
+	background:var(--background-primary);
+
 }
 
 .taskfinder_timeline_year_items .taskfinder_timeline_month_container:not(:last-child) {
@@ -1121,16 +1134,13 @@ details[open]::details-content {
 	padding-bottom: 5px;
 	align-items: start;
 	font-weight: normal;
-}
-.is-mobile .taskfinder_timeline_month_container {
-	flex-direction: column;
-}
-.is-mobile .taskfinder_timeline_month_header {
-	writing-mode: horizontal-tb;
+	background:transparent;
 }
 
 .taskfinder_timeline_month_header{
 	writing-mode: sideways-lr;
+	position:sticky;
+	top:35px;
 }
 
 
@@ -1196,4 +1206,31 @@ details[open]::details-content {
 
 .taskfinder_tooltipx{
 	pointer-events: auto;
+}
+
+
+.is.mobile #taskfinder_timeline{
+	grid-template-columns: repeat(auto-fit, 45px);
+	min-width:50px;
+	max-width:50px
+}
+
+.is-mobile .taskfinder_timeline_year_container {
+}
+
+.is-mobile .taskfinder_timeline_year_header{
+	height:30px;
+	max-width:50px
+}
+
+.is-mobile .taskfinder_timeline_month_container {
+	flex-direction: column;
+	min-width:50px
+}
+.is-mobile .taskfinder_timeline_month_header {
+	writing-mode: horizontal-tb;
+	position:sticky;
+	background:var(--background-primary);
+	width:100%;
+	top:30px;
 }
