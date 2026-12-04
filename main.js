@@ -267,7 +267,16 @@ function naturalDateParser(str, reference_date=null) {
 	regexmatch = str.match(/^(\d{1,2})(\d{2})?(\d{4})?$/)
 	if (regexmatch) {
 		if (regexmatch[3]) {return moment(str, "DDMMYYYY")}
-		if (regexmatch[2]) {return now.date(regexmatch[1]).month(Number(regexmatch[2])-1)}
+		if (regexmatch[2]) {
+			const usemonth = Number(regexmatch[2])-1
+			let useyear
+			if (now.month() - 1 < usemonth) {
+				useyear = now.year()
+			} else {
+				useyear = now.year() + 1
+			}
+			return now.date(regexmatch[1]).month(usemonth).year(useyear)
+			}
 		if (regexmatch[1]) {return now.date(regexmatch[1])}
 	}
 
