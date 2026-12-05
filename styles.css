@@ -434,7 +434,6 @@ div[id^='taskfinder_container_'], div[id*='taskfinder_container_']{
 	overflow:scroll;
 	min-height:calc(100% - 50px);
 	margin-top:5px;
-
 }
 
 #taskfinder_view_container::-webkit-scrollbar {
@@ -1057,11 +1056,11 @@ details[open]::details-content {
 	display: flex;
 	flex-direction: column;
 	margin-left:5px;
-	flex-grow:1;
+	flex-grow:100;
 	flex-shrink:1;
 	flex-basis:auto;
 	min-width:min-content;
-	max-width:35vw;
+	max-width:30vw;
 	}
 
 
@@ -1080,7 +1079,7 @@ details[open]::details-content {
 	padding-bottom:50px;
 	grid-template-columns: repeat(auto-fit, 65px);
 	grid-template-rows: min-content;
-	flex-grow:10;
+	flex-grow:1;
 	flex-basis:70px;
 	justify-content: end;
 	align-items:stretch;
