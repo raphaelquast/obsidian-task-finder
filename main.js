@@ -28,6 +28,7 @@ const DEFAULT_SETTINGS = {
 	"requireControlClick":false,
 	"queryDropdownOptions":[["~?x", "todo"], ["?x", "done"]],
 	"showTimeline": true,
+	"colorTimeline":true,
 }
 
 const RANGE_COLOR_CYCLE = [
@@ -563,6 +564,8 @@ class SettingTab extends obsidian.PluginSettingTab {
 	items:[
 		{name: 'Show navigator timeline?', desc: 'Show a navigation-timeline left of the task-list.',
 		control: { type: 'toggle', key: 'showTimeline' }},
+		{name: 'Color timeline based on TagIcons?', desc: 'If True, the timeline-dates are colored based on the first found tag-icon color.',
+		control: { type: 'toggle', key: 'colorTimeline' }},
 		{name: 'Show Path?', desc: 'If true, file-paths are shown below the tasks.',
 		control: { type: 'toggle', key: 'showPath' }},
 		{name: 'Task View Limit', desc: 'The max. number of tasks shown.',
@@ -3304,7 +3307,7 @@ class TaskSuggester extends obsidian.SuggestModal {
 				let color_idx = Infinity
 				let shadows = []
 				for (const task of sug[1]) {
-					if (task.tags || task.file_tags) {
+					if (this.plugin.settings.colorTimeline && (task.tags || task.file_tags)) {
 						for (const t of Array.prototype.concat(task.tags?task.tags:[], task.file_tags?task.file_tags:[])) {
 							const idx = this.plugin.settings.tagIcons.findIndex(i=>i[3] && t.startsWith(i[0]))
 							if (idx > -1) {
@@ -3321,7 +3324,7 @@ class TaskSuggester extends obsidian.SuggestModal {
 
 				// TODO add info about this!
 				// color dates based on tags
-				if (color_idx < Infinity) {
+				if (this.plugin.settings.colorTimeline && color_idx < Infinity) {
 					txt.style["color"] = this.plugin.settings.tagIcons[color_idx][2]
 				}
 
