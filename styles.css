@@ -592,13 +592,43 @@ div[id^='taskfinder_container_'], div[id*='taskfinder_container_']{
 	--icon-size: var(--font-text-size);
 }
 
+.taskfinder_taskicon_contextmenu_tags{
+	border:1px solid var(--background-modifier-border);
+	border-radius:10px;
+	padding-left:5px;
+	margin-top:5px;
+	margin-bottom:5px;
+}
+
+.taskfinder_taskicon_contextmenu_add {
+	overflow:scroll;
+}
+
 .taskfinder_taskicon_contextmenu_add,
-.taskfinder_taskicon_contextmenu_remove {
+.taskfinder_taskicon_contextmenu_remove,
+.taskfinder_contextmenu_file_tags {
 	display:flex;
 	justify-content:left;
 	max-width:270px;
-	overflow:scroll;
 	align-items:center;
+}
+
+.taskfinder_contextmenu_file_tags,
+.taskfinder_taskicon_contextmenu_remove {
+	font-size: var(--font-smallest);
+	color: var(--text-muted);
+	align-items:center;
+	flex-wrap:wrap;
+}
+
+.taskfinder_taskicon_contextmenu_remove *,
+.taskfinder_contextmenu_file_tags * {
+	vertical-align: middle;
+	margin-top:-1px
+}
+
+.taskfinder_contextmenu_icon_label{
+	width: 8ch;
 }
 
 .taskfinder_add_remove_task_edit{
@@ -609,12 +639,6 @@ div[id^='taskfinder_container_'], div[id*='taskfinder_container_']{
 .is-phone .taskfinder_taskicon_contextmenu_add,
 .is-phone .taskfinder_taskicon_contextmenu_remove {
 	max-width:100%;
-}
-
-.taskfinder_taskicon_contextmenu_remove:before{
-	content: "Task tags:";
-	font-size: var(--font-smallest);
-	color:var(--text-muted);
 }
 
 .taskfinder_taskicon_contextmenu_add_button svg {
@@ -632,18 +656,27 @@ div[id^='taskfinder_container_'], div[id*='taskfinder_container_']{
 	filter:none
 }
 
-#taskicon_edit_button_add {
+.taskfinder_taskicon_contextmenu_remove_container{
+display:flex
+}
+
+#taskicon_edit_button {
 	padding:4px;
 	box-shadow:none;
 	margin:2px;
 	background:transparent;
 }
 
-#taskicon_edit_button_remove {
+#taskicon_toggle_add_tag_button {
 	padding:4px;
 	box-shadow:none;
 	margin:2px;
 	background:transparent;
+	margin-left:auto;
+}
+#taskicon_toggle_add_tag_button:hover {
+	background:var(--background-primary)
+
 }
 
 /* --------------------------------------------- Delete Confirmation */
@@ -1211,7 +1244,6 @@ details[open]::details-content {
 .taskfinder_tooltipx{
 	pointer-events: auto;
 }
-
 
 .is.mobile #taskfinder_timeline{
 	grid-template-columns: repeat(auto-fit, 45px);

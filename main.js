@@ -2054,7 +2054,7 @@ class TaskSuggester extends obsidian.SuggestModal {
 
   }
 
-	getToggleTaskContentProcessor(task, el) {
+	getToggleTaskContentProcessor(task, el=null) {
 		// toggle checkbox status but maintain custom status
 		// TODO this is not possible in a view that auto-re-loads on changes since the status is updated to x after checking!
 	    return (content) => {
@@ -2072,15 +2072,19 @@ class TaskSuggester extends obsidian.SuggestModal {
 				// TODO allow multiple 'checked' statuses
 				if (active_status[1] != "x") {
 					lines[line] = target.replace(/- \[.\]/, '- [x]');
-					el.setAttribute("data-task", "x")
-					el.checked = true
+					if (el) {
+						el.setAttribute("data-task", "x")
+						el.checked = true
+					}
 				} else {
 					lines[line] = target.replace(/- \[.\]/, `- [${task.task_status=="x"?" ":task.task_status}]`);
-					el.setAttribute("data-task", task.task_status)
-					if (active_status[1] != "x") {
-						el.checked = true
-					} else {
-						el.checked = false
+					if (el) {
+						el.setAttribute("data-task", task.task_status)
+						if (active_status[1] != "x") {
+							el.checked = true
+						} else {
+							el.checked = false
+						}
 					}
 				};
 			};
@@ -2481,11 +2485,41 @@ class TaskSuggester extends obsidian.SuggestModal {
 		const suggester = this
 
 		const el_add = containerEl.createEl("div", {cls:"taskfinder_taskicon_contextmenu_add"})
-		const el_remove = containerEl.createEl("div", {cls:"taskfinder_taskicon_contextmenu_remove"})
+		el_add.style.display="none"
+
+
+
+
+
+		const el_task_tags = containerEl.createEl("div", {cls:"taskfinder_taskicon_contextmenu_tags"})
+
+		const el_remove_container = el_task_tags.createEl("div", {cls:"taskfinder_taskicon_contextmenu_remove_container"})
+
+		const el_remove = el_remove_container.createEl("div", {cls:"taskfinder_taskicon_contextmenu_remove"})
+		el_remove.createEl("div", {text:"Task tags:", cls:"taskfinder_contextmenu_icon_label"})
+
+		// add button to show/hide menu to add tags
+		const b = el_remove_container.createEl("button", {cls:"taskfinder_taskicon_contextmenu_add_toggle_button"})
+		obsidian.setIcon(b, "plus")
+		obsidian.setTooltip(b, "Add tag")
+
+		b.id = "taskicon_toggle_add_tag_button"
+
+		b.addEventListener("click", (event) => {
+			event.preventDefault()
+			event.stopPropagation()
+			if (el_add.style.display == "none") {el_add.style.display = "flex"} else {el_add.style.display = "none"}
+		})
+
+
+
+
+
+
 
 		function makeRemoveButton(el, tag, icon, color) {
 			const b = el.createEl("button", {cls:"taskfinder_taskicon_contextmenu_remove_button"})
-			b.id = "taskicon_edit_button_remove"
+			b.id = "taskicon_edit_button"
 			suggester.addTaskIcon(b, icon, color, tag, "remove: ")
 
 			b.addEventListener("click", (event) => {
@@ -2498,7 +2532,7 @@ class TaskSuggester extends obsidian.SuggestModal {
 
 		function makeAddButton(el, tag, icon, color) {
 			const b = el.createEl("button", {cls:"taskfinder_taskicon_contextmenu_add_button"})
-			b.id = "taskicon_edit_button_add"
+			b.id = "taskicon_edit_button"
 			suggester.addTaskIcon(b, icon, color, tag, "add: ")
 
 			b.addEventListener("click", (event) => {
@@ -2513,23 +2547,41 @@ class TaskSuggester extends obsidian.SuggestModal {
 				}
 			})
 		}
+
+		function makeTagButton(el, tag, icon, color) {
+			const b = el.createEl("button", {cls:"taskfinder_taskicon_contextmenu_tag_button"})
+			b.id = "taskicon_edit_button"
+			suggester.addTaskIcon(b, icon, color, tag)
+		}
+
+
 		let tag
 		let icon
 		let color
 
 		el_add.addEventListener("wheel", (evt) => {el_add.scrollLeft += (evt.deltaY * 1);}, { passive: true });
-		el_add.className="taskfinder_taskicon_contextmenu_add"
 
 		for ([tag, icon, color] of this.plugin.settings.tagIcons) {
 			makeAddButton(el_add, tag, icon, color)
 		}
 
-		el_remove.className="taskfinder_taskicon_contextmenu_remove"
 		if (task.tags) {
 			for (const tag of task.tags) {
 				const found_icon = this.plugin.settings.tagIcons.find((t)=>{return t[0]== tag})
 				if (found_icon) {
 					makeRemoveButton(el_remove, ...found_icon)
+				}
+			}
+		}
+
+		if (task.file_tags) {
+			const fileTagEl = el_task_tags.createEl("div", {cls:"taskfinder_contextmenu_file_tags"})
+			fileTagEl.createEl("div", {text:"File tags:", cls:"taskfinder_contextmenu_icon_label"})
+
+			for (const tag of task.file_tags) {
+				const found_icon = this.plugin.settings.tagIcons.find((t)=>{return t[0]== tag})
+				if (found_icon) {
+					makeTagButton(fileTagEl, ...found_icon)
 				}
 			}
 		}
@@ -2635,14 +2687,22 @@ class TaskSuggester extends obsidian.SuggestModal {
 
 	menu.addItem((item) =>
 		item
+			.setTitle(task.task_status=="x"?"Uncheck Task":"Check Task")
+			.setIcon(task.task_status=="x"?"square":"square-check-big")
+			.onClick(() => {
+				const processor = suggester.getToggleTaskContentProcessor(task);
+				suggester.app.vault.adapter.process(task.path, processor);
+			})
+	);
+
+	menu.addItem((item) =>
+		item
 			.setTitle('Open Note')
 			.setIcon('notepad-text')
 			.onClick(() => {
 				this.getOpenNoteCallback(task)(event);
 			})
 	);
-
-
 
 	menu.addItem((item) =>
 		item
@@ -3328,12 +3388,13 @@ class TaskSuggester extends obsidian.SuggestModal {
 					txt.style["color"] = this.plugin.settings.tagIcons[color_idx][2]
 				}
 
-				const linediv = document.createElement("div")
-				linediv.style["height"] = "1lh"
-				linediv.style["width"] = "1px"
-				linediv.style["box-shadow"] = shadows.join(",")
-				txt.before(linediv)
-
+				if (shadows) {
+					const linediv = document.createElement("div", {cls:"taskfinder_timeline_range_indicator_line"})
+					linediv.style["height"] = "13px"
+					linediv.style["width"] = "1px"
+					linediv.style["box-shadow"] = shadows.join(",")
+					txt.before(linediv)
+				}
 				if (scrollEl) {
 					let daydiv
 					let daydivheader
