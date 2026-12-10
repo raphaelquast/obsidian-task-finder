@@ -1074,6 +1074,7 @@ class TaskEditModal extends obsidian.Modal {
 		{additional_text_clip:Infinity,
 		 print_today_duration:false,
 		 always_show_checkbox:true,
+		 always_show_subtasks:true,
 		 open_editor_on_click:true,
 		 highlight_subtask:highlight_subtask
 		}
