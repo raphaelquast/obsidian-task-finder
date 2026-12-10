@@ -628,7 +628,7 @@ div[id^='taskfinder_container_'], div[id*='taskfinder_container_']{
 }
 
 .taskfinder_contextmenu_icon_label{
-	width: 8ch;
+	width: 	10ch;
 }
 
 .taskfinder_add_remove_task_edit{
@@ -1067,20 +1067,6 @@ details[open]::details-content {
 .task_finder_callout_summary svg[class*='lucide-'] {
 	color:var(--text-normal);
 }
-
-/*
-.task_finder_tag_icon {
-	.lucide-users {color:var(--color-red);};
-	.lucide-earth, .lucide-satellite, .lucide-briefcase-business, .lucide-database {color:var(--color-blue);};
-	.lucide-bot, .lucide-birdhouse {color:var(--color-purple);}
-	.lucide-file-check {color:var(--color-orange);};
-	.lucide-alert-triangle {color:red;};
-	.lucide-sun {color:var(--color-yellow);};
-	.question-mark-glyph {color:var(--mono-0); fill:var(--color-green);};
-}
-*/
-
-
 
 /*--------------------------- TIMELINE --------------------------- */
 
