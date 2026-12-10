@@ -1028,10 +1028,12 @@ class TaskDeletionConfirmModal extends ConfirmModal {
 
 
 class TaskEditModal extends obsidian.Modal {
-  constructor(suggester, task, onSubmit) {
+  constructor(suggester, task) {
     super(suggester.plugin.app);
 	//this.setTitle('Re-schedule task');
-	this.plugin = suggester.plugin
+	this.suggester = suggester
+	this.plugin = this.suggester.plugin
+
 	// remember modal to ensure that only a single edit-modal is open at any time
 	this.plugin.task_edit_modal = this
 
@@ -1055,7 +1057,7 @@ class TaskEditModal extends obsidian.Modal {
 	this.headerEl = this.itemEl.createEl("div", {cls:"task_suggester_task_edit_entry_header"})
 	if (this.task.recurrance) {
 		this.headerEl.toggle("recurring_item")
-		this.headerEl.setAttribute("data-recurrance", ` (recurs ${suggester.getRecurranceStr(this.task, false)})`)
+		this.headerEl.setAttribute("data-recurrance", ` (recurs ${this.suggester.getRecurranceStr(this.task, false)})`)
 	} else if (this.task.multidates) {
 		this.headerEl.setAttribute("data-recurrance", ` (multi-date task: ${this.task.multidates.length + 1})`)
 
@@ -1070,7 +1072,7 @@ class TaskEditModal extends obsidian.Modal {
 		 if (highlight_subtask < 0) {highlight_subtask = null}
 	}
 
-	suggester.renderTask(task.parent_task?task.parent_task:task, this.taskContainerEl,
+	this.suggester.renderTask(task.parent_task?task.parent_task:task, this.taskContainerEl,
 		{additional_text_clip:Infinity,
 		 print_today_duration:false,
 		 always_show_checkbox:true,
@@ -1078,7 +1080,7 @@ class TaskEditModal extends obsidian.Modal {
 		 open_editor_on_click:true,
 		 highlight_subtask:highlight_subtask
 		}
-		 )
+		)
 
 	// remember initially set time string (to restore on invalid input)
 	this.taskTimeEl = this.taskContainerEl.getElementsByClassName("task_view_modal_date")[(highlight_subtask!=null?highlight_subtask+1:0)]
@@ -1194,7 +1196,7 @@ class TaskEditModal extends obsidian.Modal {
 		.setCta()
 		.onClick(() => {
 			if (this.inputValid()) {
-				onSubmit(this.new_date, this.start_time, this.end_time, this.new_end_date, this.priority);
+				this.onSubmit();
 			} else {
 				this.showInvalidInputNotice()
 			}
@@ -1350,7 +1352,7 @@ class TaskEditModal extends obsidian.Modal {
 			  .setTooltip('Delete the task (and all additional lines) from the defining note.')
 			  .setClass("task_finder_edit_remove_task_button")
 			  .setWarning()
-			  .onClick((event) => {new TaskDeletionConfirmModal(suggester, this.task, ()=>this.close()).open();});
+			  .onClick((event) => {new TaskDeletionConfirmModal(this.suggester, this.task, ()=>this.close()).open();});
 		}
 		)
 
@@ -1360,7 +1362,7 @@ class TaskEditModal extends obsidian.Modal {
 			  .setClass("task_finder_edit_open_note_button")
 			  .setTooltip('Open the note in which the task is defined.')
 			  .onClick((event) => {
-				suggester.getOpenNoteCallback(task)(event)
+				this.suggester.getOpenNoteCallback(task)(event)
 				this.close();
 			});
 		}
@@ -1371,6 +1373,24 @@ class TaskEditModal extends obsidian.Modal {
 	this.dateInputEl.focus()
 	this.shouldAnimateOpen = false
 	}
+
+	async reload() {
+		this.plugin.task_edit_modal?.close()
+		new TaskEditModal(this.suggester, this.task).open()
+	}
+
+	async onSubmit () {
+		await this.suggester.updateTaskDateInFile(this.plugin, this.task, this.new_date, this.start_time, this.end_time, this.new_end_date, this.priority)
+		//await delay(200);  // TODO check why this is necessary!!
+		await this.suggester.setContent(this.plugin.taskCache)
+		// to update "search Modals"
+		this.suggester.inputEl.dispatchEvent(new Event('input', {bubbles:true}))
+		// to update "code-block queries"
+		this.suggester.codeBlockEl?.dispatchEvent(new Event('toggle', {bubbles:true}))
+		//this.close()
+		//new TaskEditModal(this.suggester, this.task).open()
+	}
+
 
 	onClose() {
 		this.plugin.task_edit_modal = null
@@ -2214,21 +2234,40 @@ class TaskSuggester extends obsidian.SuggestModal {
 
 	}
 
+	get_start_end_date(date, start_time, end_time, parent_task=null) {
+		// use parent-task date as time-anchor if no explicit date is set
+		// (to allow setting start-end-times on sub-tasks without having to add the date again)
+		// Do this AFTER re-scheduling recurring tasks to ensure start-date is propagated properly as well
+		let usedate
+		let start_date
+		let end_date
+		if (date) {
+			usedate = date
+		} else if (parent_task && parent_task.date) {
+			usedate = parent_task.date
+		}
+		if (usedate) {
+			if (start_time){start_date = moment(`${usedate.format("YYYY-MM-DD")}T${start_time.padStart(5, '0')}`)}
+			if (end_time){end_date = moment(`${usedate.format("YYYY-MM-DD")}T${end_time.padStart(5, '0')}`)}
+		}
+		return [start_date, end_date]
+	}
 
 	getUpdateTaskDateProcessor(task, new_date, start_time, end_time, new_end_date, priority) {
 		return (content) => {
 			const lines = content.split("\n");
 			const tasktext = lines[task.meta.position.start.line];
 			let new_tasktext = tasktext;
-
 			// in case the start-date is removed, also remove the end-date!
 			if (new_date == "remove"){ new_end_date = "remove" }
 
 			// replace existing priority
 			if (new_tasktext.match(/[⏫🔼🔽⏬]/u) && (priority != null)) {
 				new_tasktext = new_tasktext.replace(/([⏫🔼🔽⏬])/u,(priority?priority:""))
+				task.priority = priority?TASK_ICONNAMES[priority]:undefined
 			} else if (priority) {
 				new_tasktext = new_tasktext + " " + priority
+				task.priority = priority?TASK_ICONNAMES[priority]:undefined
 			}
 
 			// handle end-date removal (do this before start-date to ensure proper removal of both)
@@ -2237,6 +2276,7 @@ class TaskSuggester extends obsidian.SuggestModal {
 					//remove inline task-date
 					new_tasktext = new_tasktext.replace(/^(.*?[📅⏳🛫] \d\d\d\d-\d\d-\d\d)( - \d\d\d\d-\d\d-\d\d)(?:\s+)?(.*)$/u, "$1" + " " + "$3");
 				}
+				task.date_range_end = undefined
 			}
 
 			// handle start-date
@@ -2246,6 +2286,9 @@ class TaskSuggester extends obsidian.SuggestModal {
 						//remove inline task-date
 						new_tasktext = new_tasktext.replace(/^(.*?)(?:\s+)?([📅⏳🛫] \d\d\d\d-\d\d-\d\d)(?:\s+)?(.*)$/u, "$1" + " " + "$3");
 					}
+					task.date = undefined
+					task.init_date = undefined
+
 				} else {
 					if (task.datesource == "daily_note") {
 						// task-date is updated by moving the task to a new file
@@ -2258,6 +2301,9 @@ class TaskSuggester extends obsidian.SuggestModal {
 							new_tasktext = `${new_tasktext} 📅 ${new_date.format("YYYY-MM-DD")}`;
 						}
 					}
+					task.date = new_date
+					task.init_date = new_date
+
 				}
 			}
 
@@ -2270,6 +2316,7 @@ class TaskSuggester extends obsidian.SuggestModal {
 					//add new inline end-date
 					new_tasktext = new_tasktext.replace(/(.*[📅⏳🛫] \d\d\d\d-\d\d-\d\d)(?:\s+)?(.*)$/u, "$1" + " - " + new_end_date.format("YYYY-MM-DD") + " " + "$2");
 				}
+				task.date_range_end = new_end_date
 			}
 
 			// remove start-time (and end-time if set)
@@ -2279,6 +2326,8 @@ class TaskSuggester extends obsidian.SuggestModal {
 				} else if (task.start_date) {
 					new_tasktext = new_tasktext.replace(/(.*- \[.\] )(\d\d?:\d\d)(?:\s+)?(.*)$/, "$1" + "$3")
 				}
+				task.start_date = undefined
+				task.end_date = undefined
 			}
 
 			// remove end-time
@@ -2286,8 +2335,10 @@ class TaskSuggester extends obsidian.SuggestModal {
 				if (task.end_date){
 					new_tasktext = new_tasktext.replace(/(.*- \[.\] \d\d?:\d\d )(- \d\d?:\d\d )(?:\s+)?(.*)$/, "$1" + " " + "$3")
 				}
+				task.end_date = undefined
 			}
 
+			const [start_date, end_date] = this.get_start_end_date(task.date, start_time, end_time, task.parent_task)
 			// replace (or add) start-time
 			if (start_time) {
 				// in case a start-time is defined, replace it
@@ -2296,6 +2347,7 @@ class TaskSuggester extends obsidian.SuggestModal {
 				} else {
 					new_tasktext = new_tasktext.replace(/(.*- \[.\] )(?:\s+)?(.*)/, "$1" + `${start_time} ` + "$2")
 				}
+				task.start_date = start_date
 			}
 
 			if (end_time) {
@@ -2308,6 +2360,7 @@ class TaskSuggester extends obsidian.SuggestModal {
 						new_tasktext = new_tasktext.replace(/(.*- \[.\] \d\d?:\d\d)(?:\s+)?(.*)/, "$1" + ` - ${end_time} ` + "$2");
 					}
 				}
+				task.end_date = end_date
 			}
 
 			lines[task.meta.position.start.line] = new_tasktext
@@ -2403,19 +2456,7 @@ class TaskSuggester extends obsidian.SuggestModal {
 
 	const delay = ms => new Promise(res => setTimeout(res, ms));
 
-	new TaskEditModal(
-		this,
-		task,
-		async (new_date, start_time, end_time, new_end_date, priority)=>{
-			await this.updateTaskDateInFile(plugin, task, new_date, start_time, end_time, new_end_date, priority)
-			//await delay(200);  // TODO check why this is necessary!!
-			await this.setContent(plugin.taskCache)
-			// to update "search Modals"
-			this.inputEl.dispatchEvent(new Event('input', {bubbles:true}))
-			// to update "code-block queries"
-			this.codeBlockEl?.dispatchEvent(new Event('toggle', {bubbles:true}))
-		}
-		).open()
+	new TaskEditModal(this, task).open()
 
   }
 
@@ -3693,6 +3734,8 @@ async function getTasks(plugin, checked='all') {
 					}
 				}
 
+				// TODO avoid duplication and use TaskSuggester.get_start_end_date(...) method!
+
 				// use parent-task date as time-anchor if no explicit date is set
 				// (to allow setting start-end-times on sub-tasks without having to add the date again)
 				// Do this AFTER re-scheduling recurring tasks to ensure start-date is propagated properly as well
@@ -3966,7 +4009,11 @@ class TaskFinderView extends obsidian.ItemView {
 
 		// connect update triggers
 		this.plugin.registerEvent(
-			app.metadataCache.on('resolved', async () => { await this.reRenderSuggestions() })
+			app.metadataCache.on('resolved', async () => {
+				await this.reRenderSuggestions()
+				// reload TaskEditModal if open
+				this.plugin.task_edit_modal?.reload()
+				})
 		)
 
 		await this.reRenderSuggestions()
