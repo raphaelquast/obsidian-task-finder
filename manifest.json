@@ -1,7 +1,7 @@
 {
 	"id": "taskfinder",
 	"name": "Task Finder",
-	"version": "0.2.6",
+	"version": "0.2.7",
 	"minAppVersion": "0.15.0",
 	"description": "A queryable quick-edit timeline for your tasks!",
 	"author": "raphaelquast",
