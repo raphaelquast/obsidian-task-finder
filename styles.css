@@ -726,13 +726,21 @@ display:flex
 	margin:0;
 }
 
-.task_finder_edit_date_icon {
+.task_finder_edit_date_minus:hover svg,
+.task_finder_edit_date_plus:hover  svg {
+	color:var(--text-normal);
+	background:var(--text-faint);
+	border-radius:5px;
+}
+
+
+.task_finder_edit_date_minus {
 	grid-column-start: 1;
 	grid-column-end: 2;
 	--icon-size: 15px;
 }
 
-.task_finder_edit_date_icon svg {
+.task_finder_edit_date_minus svg {
 	color:var(--text-muted);
 }
 
@@ -747,13 +755,13 @@ display:flex
 	font-style:italic;
 }
 
-.task_finder_edit_time_icon {
+.task_finder_edit_date_plus {
 	grid-column-start: 3;
 	grid-column-end: 4;
 	--icon-size: 15px;
 }
 
-.task_finder_edit_time_icon svg {
+.task_finder_edit_date_plus svg {
 	color:var(--text-muted);
 }
 

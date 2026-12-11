@@ -1092,18 +1092,21 @@ class TaskEditModal extends obsidian.Modal {
 
 	new obsidian.Setting(this.contentEl)
 	.setClass("task_finder_task_edit_setting")
+
 	.addButton((btn) => {
 		btn
-			.setClass("task_finder_edit_date_icon")
-			.setTooltip("Start date")
+			.setClass("task_finder_edit_date_minus")
+			.setTooltip("Reschedule to one day before current date.")
 
 			btn.buttonEl.id = "no_background_icon"
-			if (this.task.datesource == "daily_note") {
-				btn.setIcon("lucide-calendar-check-2")
-			} else {
-				btn.setIcon("lucide-calendar-arrow-down")
-			}
+			btn.setIcon("lucide-calendar-minus")
+
+			btn.onClick(() => {
+				this.suggester.do_update_task_in_file(this.task, this.task.date.clone().startOf('day').add(-1, "day"), null, null, null, null)
+				})
+
 	})
+
 	.addText((text) => {
 		this.dateInputEl = text.inputEl
 		new EditTaskDateSuggest(this.plugin, text.inputEl, this.task.init_date)
@@ -1142,12 +1145,15 @@ class TaskEditModal extends obsidian.Modal {
 	)
 	.addButton((btn) => {
 		btn
-			.setClass("task_finder_edit_time_icon")
-			.setIcon("lucide-clock-arrow-down")
-			.setTooltip("Start time")
+			.setClass("task_finder_edit_date_plus")
+			.setTooltip("Reschedule to one day after current date.")
 
 			btn.buttonEl.id = "no_background_icon"
+			btn.setIcon("lucide-calendar-plus")
 
+			btn.onClick(() => {
+				this.suggester.do_update_task_in_file(this.task, this.task.date.clone().startOf('day').add(1, "day"), null, null, null, null)
+				})
 	})
 
 	.addText((text) => {
@@ -1202,21 +1208,31 @@ class TaskEditModal extends obsidian.Modal {
 			}
 		});
 	})
+
 	.addButton((btn) => {
 		btn
-		.setClass("task_finder_edit_date_icon")
-		.setTooltip("End date")
+			.setClass("task_finder_edit_date_minus")
+			.setTooltip("Reschedule range-end date to one day before current range-end date.")
 
-		btn.buttonEl.id = "no_background_icon"
+			btn.buttonEl.id = "no_background_icon"
+			btn.setIcon("lucide-calendar-minus")
+			if (this.task.datesource == "daily_note" || !this.task.date_range_end || this.task.date_range_end.isSameOrBefore(this.task.date)) {
+				btn.buttonEl.style.display="none"
+			}
 
-		if (this.task.datesource == "daily_note") {
-			btn.setIcon("lucide-triangle-alert")
-			btn.buttonEl.style.display="none"
-		} else {
-			btn.setIcon("lucide-calendar-arrow-up")
-		}
+			btn.onClick(() => {
+				const new_end_date = (this.task.date_range_end?this.task.date_range_end:this.task.date).clone().startOf('day').add(-1, "day")
+				if (new_end_date.isSame(this.task.date, "day")) {
+					this.suggester.do_update_task_in_file(this.task, null, null, null, "remove", null)
+				} else if (new_end_date > this.task.date) {
+					this.suggester.do_update_task_in_file(this.task, null, null, null, new_end_date, null)
+				} else {
+					new obsidian.Notice("TaskFinder: End-date must be after start-date!")
+				}
+				})
 
 	})
+
 	.addButton((btn) => {
 		btn
 		.setClass("task_finder_date_edit_input_dummy")
@@ -1268,15 +1284,30 @@ class TaskEditModal extends obsidian.Modal {
 			text.inputEl.style.display = "block"
 		}
 	})
+
 	.addButton((btn) => {
 		btn
-		  .setClass("task_finder_edit_time_icon")
-		  .setIcon("lucide-clock-arrow-up")
-		  .setTooltip("End time")
+			.setClass("task_finder_edit_date_plus")
+			.setTooltip("Reschedule range-end date to one day after current range-end date.")
 
-		  btn.buttonEl.id = "no_background_icon"
+			btn.buttonEl.id = "no_background_icon"
+			btn.setIcon("lucide-calendar-plus")
+			if (this.task.datesource == "daily_note") {
+				btn.buttonEl.style.display="none"
+			}
+
+			btn.onClick(() => {
+				const new_end_date = (this.task.date_range_end?this.task.date_range_end:this.task.date).clone().startOf('day').add(1, "day")
+				if (new_end_date.isSame(this.task.date, "day")) {
+					this.suggester.do_update_task_in_file(this.task, null, null, null, "remove", null)
+				} else {
+					this.suggester.do_update_task_in_file(this.task, null, null, null, new_end_date, null)
+				}
+				})
 
 	})
+
+
 	.addText((text) => {
 		this.endTimeInputEl = text.inputEl
 		new EditTaskTimeSuggest(this.plugin, text.inputEl, this.task.end_date?this.task.end_date.format("HH:mm"):null)
@@ -2422,7 +2453,7 @@ class TaskSuggester extends obsidian.SuggestModal {
 			task,
 			new_date,
 			(start_time?start_time:(task.start_date?task.start_date.format('HH:mm'):null)),
-			(end_time?end_time:(task.date_range_end?task.date_range_end.format('HH:mm'):null)),
+			(end_time?end_time:(task.end_date?task.end_date.format('HH:mm'):null)),
 			new_end_date,
 			priority
 			)
