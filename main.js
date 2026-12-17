@@ -2911,7 +2911,7 @@ class TaskSuggester extends obsidian.SuggestModal {
 			if (grp) {
 				el = this.getStickyHeader(el, grp?.year().toString())[1].createEl("div", {cls:"task_finder suggestion-item compact"})
 			} else {
-				el = this.getStickyHeader(el, " ")[1].createEl("div", {cls:"task_finder suggestion-item compact"})
+				el = el.createEl("div", {cls:"task_finder suggestion-item compact"})
 			}
 		}
 
