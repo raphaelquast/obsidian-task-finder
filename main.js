@@ -1864,7 +1864,7 @@ class TaskSuggester extends obsidian.SuggestModal {
 
 			// update in-memory representation of task (or subtask!)
 			const task_meta = {path:task.path, meta:task.meta, file_tags:task.file_tags}
-			Object.assign(task, parseTaskString(new_tasktext, task_meta))
+			Object.assign(task, this.plugin.parseTaskString(new_tasktext, task_meta))
 			return lines.join("\n");
 		}
 	}
