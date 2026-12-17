@@ -1020,7 +1020,7 @@ class TaskDeletionConfirmModal extends ConfirmModal {
 
 		// render the exact (plain-text) lines that will be removed
 		const taskrenderEl = this.messageEl.createEl("div", {cls:"task_finder_confirmation_task_render"})
-		taskrenderEl.createEl("pre", {text:`${task.full_text}` + "\n" + task.additional_text.join("\n")})
+		taskrenderEl.createEl("pre", {text:`${task.full_text}`})
 		//suggester.renderTask(task, taskrenderEl, Infinity, false, true, false)
 	}
 
@@ -1030,12 +1030,17 @@ class TaskDeletionConfirmModal extends ConfirmModal {
 class TaskEditModal extends obsidian.Modal {
   constructor(suggester, task) {
     super(suggester.plugin.app);
+
 	//this.setTitle('Re-schedule task');
 	this.suggester = suggester
 	this.plugin = this.suggester.plugin
-
 	// remember modal to ensure that only a single edit-modal is open at any time
 	this.plugin.task_edit_modal = this
+
+
+	// connect update triggers
+	this.re_render_callback = this.reload.bind(this)
+	this.plugin.app.vault.on("TaskFinder_rerender", this.re_render_callback)
 
 	this.valid_input_date = null;
 	this.valid_input_end_date = null;
@@ -1067,12 +1072,12 @@ class TaskEditModal extends obsidian.Modal {
 	this.taskContainerEl = this.itemEl.createEl("div", {cls:"task_suggester_task_edit_entry"})
 
 	let highlight_subtask;
-	if (task.parent_task) {
+	if (this.task.parent_task) {
 		 highlight_subtask = task.parent_task.subtasks.indexOf(task);
 		 if (highlight_subtask < 0) {highlight_subtask = null}
 	}
 
-	this.suggester.renderTask(task.parent_task?task.parent_task:task, this.taskContainerEl,
+	this.suggester.renderTask(this.task.parent_task?this.task.parent_task:this.task, this.taskContainerEl,
 		{additional_text_clip:Infinity,
 		 print_today_duration:false,
 		 always_show_checkbox:true,
@@ -1081,6 +1086,75 @@ class TaskEditModal extends obsidian.Modal {
 		 highlight_subtask:highlight_subtask
 		}
 		)
+
+
+	// make task text editable on click
+	const taskTextInputContainer = document.body.createEl("div", {cls:"task_finder_task_text_edit_iput_container"})
+	taskTextInputContainer.createEl("div", {cls:"task_finder_task_text_edit_header", text:"Edit Task Text"})
+	const taskTextInput = taskTextInputContainer.createEl("textarea", {cls:"task_finder_task_text_edit_iput"})
+
+	taskTextInput.addEventListener("click", (event) => {event.stopPropagation(); event.preventDefault()})
+	taskTextInput.active = false
+
+	taskTextInput.value = this.task.full_text
+	// enforce tab at every line beyond the first (so only text recognized as task-content can be added)
+	taskTextInput.addEventListener('keyup', (event) => {
+		const line_idx = taskTextInput.value.slice(0, taskTextInput.selectionStart).split('\n').length - 1;
+		if (line_idx != 0) {
+			const valsplit = event.target.value.split("\n")
+			let l = valsplit[line_idx]
+			if (event.key != "Delete" && event.key != "Backspace" && !l.startsWith(`${(task.task_prefix?task.task_prefix:"")}\t`)) {
+				l = `${(task.task_prefix?task.task_prefix:"")}\t` + l
+			}
+			event.target.value = Array.prototype.concat(valsplit.slice(0, line_idx), l, valsplit.slice(line_idx + 1)).join("\n")
+		}
+	})
+
+
+
+	const save = this.itemEl
+
+	// allow using tab in the textarea
+	// taken from https://stackoverflow.com/a/6637396
+	taskTextInput.addEventListener('keydown', function(e) {
+		if (e.key == 'Tab') {
+			e.preventDefault();
+			var start = this.selectionStart;
+			var end = this.selectionEnd;
+
+			// set textarea value to: text before caret + tab + text after caret
+			this.value = this.value.substring(0, start) +
+			"\t" + this.value.substring(end);
+
+			// put caret at right position again
+			this.selectionStart =
+			this.selectionEnd = start + 1;
+		}
+	});
+
+	// button to toggle task-text editing
+	const editButtonEl = this.itemEl.createEl("button", {text:"edit", attr:{id:"task_finder_toggle_task_edit_button"}})
+	editButtonEl.addEventListener("mousedown", (event) => {
+		if (event.button > 1) {return}
+		event.stopPropagation(); event.preventDefault();
+		taskTextInput.style["min-height"] = `${save.offsetHeight - 40}px`
+		save.replaceWith(taskTextInputContainer)
+		taskTextInput.active = true
+	});
+	obsidian.setIcon(editButtonEl, "lucide-square-pen")
+
+
+
+	this.contentEl.addEventListener("click", (event) => {
+	  if (!event.target != taskTextInput && taskTextInput.active) {
+		taskTextInput.active = false
+		if (taskTextInput.value != this.task.full_text) {
+			const processor = this.suggester.getUpdateTaskTextProcessor(this.task, taskTextInput.value);
+			const new_note_txt = this.plugin.app.vault.process(this.plugin.app.vault.getFileByPath(this.task.path), processor);
+		}
+		taskTextInputContainer.replaceWith(save)
+	  }
+	});
 
 	// remember initially set time string (to restore on invalid input)
 	this.taskTimeEl = this.taskContainerEl.getElementsByClassName("task_view_modal_date")[(highlight_subtask!=null?highlight_subtask+1:0)]
@@ -1092,18 +1166,21 @@ class TaskEditModal extends obsidian.Modal {
 
 	new obsidian.Setting(this.contentEl)
 	.setClass("task_finder_task_edit_setting")
+
 	.addButton((btn) => {
 		btn
-			.setClass("task_finder_edit_date_icon")
-			.setTooltip("Start date")
+			.setClass("task_finder_edit_date_minus")
+			.setTooltip("Reschedule to one day before current date.")
 
 			btn.buttonEl.id = "no_background_icon"
-			if (this.task.datesource == "daily_note") {
-				btn.setIcon("lucide-calendar-check-2")
-			} else {
-				btn.setIcon("lucide-calendar-arrow-down")
-			}
+			btn.setIcon("lucide-calendar-minus")
+
+			btn.onClick(() => {
+				this.suggester.do_update_task_in_file(this.task, (this.task.date?this.task.date.clone():moment()).startOf('day').add(-1, "day"), null, null, null, null)
+				})
+
 	})
+
 	.addText((text) => {
 		this.dateInputEl = text.inputEl
 		new EditTaskDateSuggest(this.plugin, text.inputEl, this.task.init_date)
@@ -1142,12 +1219,15 @@ class TaskEditModal extends obsidian.Modal {
 	)
 	.addButton((btn) => {
 		btn
-			.setClass("task_finder_edit_time_icon")
-			.setIcon("lucide-clock-arrow-down")
-			.setTooltip("Start time")
+			.setClass("task_finder_edit_date_plus")
+			.setTooltip("Reschedule to one day after current date.")
 
 			btn.buttonEl.id = "no_background_icon"
+			btn.setIcon("lucide-calendar-plus")
 
+			btn.onClick(() => {
+				this.suggester.do_update_task_in_file(this.task, (this.task.date?this.task.date.clone():moment()).startOf('day').add(1, "day"), null, null, null, null)
+				})
 	})
 
 	.addText((text) => {
@@ -1202,21 +1282,31 @@ class TaskEditModal extends obsidian.Modal {
 			}
 		});
 	})
+
 	.addButton((btn) => {
 		btn
-		.setClass("task_finder_edit_date_icon")
-		.setTooltip("End date")
+			.setClass("task_finder_edit_date_minus")
+			.setTooltip("Reschedule range-end date to one day before current range-end date.")
 
-		btn.buttonEl.id = "no_background_icon"
+			btn.buttonEl.id = "no_background_icon"
+			btn.setIcon("lucide-calendar-minus")
+			if (this.task.datesource == "daily_note" || !this.task.date_range_end || this.task.date_range_end.isSameOrBefore(this.task.date)) {
+				btn.buttonEl.style.display="none"
+			}
 
-		if (this.task.datesource == "daily_note") {
-			btn.setIcon("lucide-triangle-alert")
-			btn.buttonEl.style.display="none"
-		} else {
-			btn.setIcon("lucide-calendar-arrow-up")
-		}
+			btn.onClick(() => {
+				const new_end_date = (this.task.date_range_end?this.task.date_range_end:(this.task.date?this.task.date.clone():moment())).clone().startOf('day').add(-1, "day")
+				if (new_end_date.isSame(this.task.date, "day")) {
+					this.suggester.do_update_task_in_file(this.task, null, null, null, "remove", null)
+				} else if (new_end_date > this.task.date) {
+					this.suggester.do_update_task_in_file(this.task, null, null, null, new_end_date, null)
+				} else {
+					new obsidian.Notice("TaskFinder: End-date must be after start-date!")
+				}
+				})
 
 	})
+
 	.addButton((btn) => {
 		btn
 		.setClass("task_finder_date_edit_input_dummy")
@@ -1268,15 +1358,30 @@ class TaskEditModal extends obsidian.Modal {
 			text.inputEl.style.display = "block"
 		}
 	})
+
 	.addButton((btn) => {
 		btn
-		  .setClass("task_finder_edit_time_icon")
-		  .setIcon("lucide-clock-arrow-up")
-		  .setTooltip("End time")
+			.setClass("task_finder_edit_date_plus")
+			.setTooltip("Reschedule range-end date to one day after current range-end date.")
 
-		  btn.buttonEl.id = "no_background_icon"
+			btn.buttonEl.id = "no_background_icon"
+			btn.setIcon("lucide-calendar-plus")
+			if (this.task.datesource == "daily_note") {
+				btn.buttonEl.style.display="none"
+			}
+
+			btn.onClick(() => {
+				const new_end_date = (this.task.date_range_end?this.task.date_range_end:(this.task.date?this.task.date.clone():moment())).clone().startOf('day').add(1, "day")
+				if (new_end_date.isSame(this.task.date, "day")) {
+					this.suggester.do_update_task_in_file(this.task, null, null, null, "remove", null)
+				} else {
+					this.suggester.do_update_task_in_file(this.task, null, null, null, new_end_date, null)
+				}
+				})
 
 	})
+
+
 	.addText((text) => {
 		this.endTimeInputEl = text.inputEl
 		new EditTaskTimeSuggest(this.plugin, text.inputEl, this.task.end_date?this.task.end_date.format("HH:mm"):null)
@@ -1393,6 +1498,7 @@ class TaskEditModal extends obsidian.Modal {
 
 
 	onClose() {
+		this.plugin.app.vault.off("TaskFinder_rerender", this.re_render_callback)
 		this.plugin.task_edit_modal = null
 	}
 
@@ -1565,6 +1671,7 @@ class TaskEditModal extends obsidian.Modal {
 
 class TaskSuggester extends obsidian.SuggestModal {
 	constructor(plugin) {
+
 		super(plugin.app)
 		this.plugin = plugin
 
@@ -1574,6 +1681,8 @@ class TaskSuggester extends obsidian.SuggestModal {
 
 		this.uuid = crypto.randomUUID()
 
+		// make sure the task-cache is properly initialized
+		if (!plugin.taskCache) {refreshTaskCache(plugin)}
 		this.setContent(plugin.taskCache)
 
 		this.debounceonInput = obsidian.debounce(() => { super.onInput(); }, this.plugin.settings.queryDebounceTime, true)
@@ -1616,18 +1725,10 @@ class TaskSuggester extends obsidian.SuggestModal {
 
 }
 
-  setContent(taskCache) {
-	// reset today-rendered property if content changed
-	this.today_rendered = null
+	getRecurringTaskItems(match) {
+		const recurrance_cutoff_duration = this.plugin.settings.recurranceCutoffDuration?moment.duration(...this.plugin.settings.recurranceCutoffDuration.split(" ")):0
 
-	let content = Object.values(taskCache).flat(1)
-
-	// TODO maybe there's a better way to handle recurrance?
-	// add recurring items
-	let recurring_content = []
-	const recurrance_cutoff_duration = this.plugin.settings.recurranceCutoffDuration?moment.duration(...this.plugin.settings.recurranceCutoffDuration.split(" ")):0
-
-	for (const match of content) {
+		const recurring_content = []
 		if ((match.date != null) & (match.recurrance != null)) {
 			// match date is the next occurance of the repeated task!
 			const cutoff = (recurrance_cutoff_duration>0)?(match.date.clone().add(recurrance_cutoff_duration)):null;
@@ -1683,6 +1784,7 @@ class TaskSuggester extends obsidian.SuggestModal {
 
 				recurring_content.push(rangematch);
 			}
+
 		}
 
 		if (match.multidates) {
@@ -1697,6 +1799,28 @@ class TaskSuggester extends obsidian.SuggestModal {
 				recurring_content.push(rangematch);
 				}
 		}
+
+	// handle subtasks
+	for (const t of match.subtasks) {
+		recurring_content.push(...this.getRecurringTaskItems(t))
+	}
+
+	return recurring_content
+	}
+
+
+  setContent(taskCache) {
+	// reset today-rendered property if content changed
+	this.today_rendered = null
+
+	let content = Object.values(taskCache).flat(1)
+
+	// TODO maybe there's a better way to handle recurrance?
+	// add recurring items
+	let recurring_content = []
+
+	for (const match of content) {
+		recurring_content.push(...this.getRecurringTaskItems(match))
 	}
 
 	this.content = content.concat(recurring_content)
@@ -1932,7 +2056,7 @@ class TaskSuggester extends obsidian.SuggestModal {
 	// check exclude tags
 	const excludedtagmatch = query.match(/(?<=^|\s)~#(\S*)(?=\s|$)/g)
 	if ( excludedtagmatch ) {
-		for (i in excludedtagmatch) {
+		for (const i in excludedtagmatch) {
 			query = query.replace(excludedtagmatch[i], "")
 			excludedtagmatch[i] = excludedtagmatch[i].slice(1).trim()
 			}
@@ -1955,7 +2079,7 @@ class TaskSuggester extends obsidian.SuggestModal {
 	// check include tags
 	const tagmatch = query.match(/(?<=^|\s)#(\S*)(?=\s|$)/g)
 	if ( tagmatch ) {
-		for (i in tagmatch) {
+		for (const i in tagmatch) {
 			query = query.replace(tagmatch[i], "")
 			tagmatch[i] = tagmatch[i].trim()
 			}
@@ -1979,7 +2103,7 @@ class TaskSuggester extends obsidian.SuggestModal {
 	// check include folders
 	const foldermatch = query.match(/(?<=^|\s)\$(\S*)(?=\s|$)/g)
 	if ( foldermatch ) {
-		for (i in foldermatch) {
+		for (const i in foldermatch) {
 			query = query.replace(foldermatch[i], "")
 			foldermatch[i] = foldermatch[i].trim().toLowerCase().slice(1)
 			}
@@ -1996,7 +2120,7 @@ class TaskSuggester extends obsidian.SuggestModal {
 	// check exclude folders
 	const excludefoldermatch = query.match(/(?<=^|\s)\~\$(\S*)(?=\s|$)/g)
 	if ( excludefoldermatch ) {
-		for (i in excludefoldermatch) {
+		for (const i in excludefoldermatch) {
 			query = query.replace(excludefoldermatch[i], "")
 			excludefoldermatch[i] = excludefoldermatch[i].trim().toLowerCase().slice(2)
 			}
@@ -2075,44 +2199,6 @@ class TaskSuggester extends obsidian.SuggestModal {
 
   }
 
-	getToggleTaskContentProcessor(task, el=null) {
-		// toggle checkbox status but maintain custom status
-		// TODO this is not possible in a view that auto-re-loads on changes since the status is updated to x after checking!
-	    return (content) => {
-			const line = task.meta.position.start.line
-			const lines = content.split("\n");
-			const target = lines[line];
-
-			const active_status = target.match(/- \[(.)\]/)
-			// sanity check: make sure task-text is equal in file and cache (except for task-status)
-			if (!active_status | target.slice(6 + active_status.index) != task.full_text.slice(6 + active_status.index)) {
-				new obsidian.Notice('The task-text in the file is not as expected! Re-run TaskFinder before checking tasks to update the cache!', 2000)
-				throw new Error('The text of the task to toggle is different from the expected text!')
-			}
-			if ( active_status) {
-				// TODO allow multiple 'checked' statuses
-				if (active_status[1] != "x") {
-					lines[line] = target.replace(/- \[.\]/, '- [x]');
-					if (el) {
-						el.setAttribute("data-task", "x")
-						el.checked = true
-					}
-				} else {
-					lines[line] = target.replace(/- \[.\]/, `- [${task.task_status=="x"?" ":task.task_status}]`);
-					if (el) {
-						el.setAttribute("data-task", task.task_status)
-						if (active_status[1] != "x") {
-							el.checked = true
-						} else {
-							el.checked = false
-						}
-					}
-				};
-			};
-	        return lines.join("\n");
-	    };
-	}
-
 	toggleTask(suggester, task, el, require_control_click=true) {
 		return function doToggleTask (event) {
 			// disable default checkbox events to avoid toggling the checkbox in case of errors
@@ -2123,7 +2209,7 @@ class TaskSuggester extends obsidian.SuggestModal {
 				return
 			}
 
-			const processor = suggester.getToggleTaskContentProcessor(task, el);
+			const processor = suggester.getToggleTaskContentProcessor(task);
 			suggester.app.vault.adapter.process(task.path, processor);
 	  };
   };
@@ -2190,26 +2276,6 @@ class TaskSuggester extends obsidian.SuggestModal {
 	return t
   }
 
-
-	getUpdateTaskTagProcessor(task, remove_tag, add_tag) {
-		return (content) => {
-			const lines = content.split("\n");
-			const tasktext = lines[task.meta.position.start.line];
-			let new_tasktext = tasktext;
-
-			if (remove_tag) {
-				new_tasktext = new_tasktext.replace(remove_tag, "")
-			}
-
-			if (add_tag) {
-				new_tasktext = new_tasktext.trimEnd() + " " + add_tag
-			}
-
-			lines[task.meta.position.start.line] = new_tasktext
-			return lines.join("\n");
-		}
-	}
-
 	async updateTaskTagInFile(plugin, task, remove_tag, add_tag) {
 		// update task inline fields
 		const processor = this.getUpdateTaskTagProcessor(task, remove_tag, add_tag);
@@ -2253,6 +2319,80 @@ class TaskSuggester extends obsidian.SuggestModal {
 		return [start_date, end_date]
 	}
 
+	reflectTaskChangesInMemory(task, task_line) {
+		let newfulltext = task.full_text.split("\n")
+		newfulltext[0] = task_line
+		task.full_text = newfulltext.join("\n")
+
+		Object.assign(task, parseTaskLine(task_line))
+	}
+
+	getUpdateTaskTextProcessor(task, new_tasktext) {
+		return (content) => {
+			let lines = content.split("\n");
+			lines = Array.prototype.concat(
+				lines.slice(0, task.meta.position.start.line),
+				new_tasktext.split("\n"),
+				lines.slice(task.meta.position.start.line + task.full_text.split("\n").length)
+			)
+
+			// update in-memory representation of task (or subtask!)
+			const task_meta = {path:task.path, meta:task.meta, file_tags:task.file_tags}
+			Object.assign(task, parseTaskString(new_tasktext, task_meta))
+			return lines.join("\n");
+		}
+	}
+
+	getUpdateTaskTagProcessor(task, remove_tag, add_tag) {
+		return (content) => {
+			const lines = content.split("\n");
+			const tasktext = lines[task.meta.position.start.line];
+			let new_tasktext = tasktext;
+
+			if (remove_tag) {
+				new_tasktext = new_tasktext.replace(remove_tag, "")
+			}
+
+			if (add_tag) {
+				new_tasktext = new_tasktext.trimEnd() + " " + add_tag
+			}
+
+			lines[task.meta.position.start.line] = new_tasktext
+
+			// update in-memory representation of task (or subtask!)
+			this.reflectTaskChangesInMemory(task, new_tasktext)
+
+			return lines.join("\n");
+		}
+	}
+
+	getToggleTaskContentProcessor(task) {
+		// toggle checkbox status but maintain custom status
+		// TODO this is not possible in a view that auto-re-loads on changes since the status is updated to x after checking!
+	    return (content) => {
+			const lines = content.split("\n");
+			let new_tasktext = lines[task.meta.position.start.line];
+
+			const active_status = new_tasktext.match(/- \[(.)\]/)
+			if ( active_status) {
+				// TODO allow multiple 'checked' statuses
+				if (active_status[1] != "x") {
+					new_tasktext = new_tasktext.replace(/- \[.\]/, '- [x]');
+				} else {
+					new_tasktext = new_tasktext.replace(/- \[.\]/, `- [${task.task_status=="x"?" ":task.task_status}]`);
+				};
+
+			};
+
+			lines[task.meta.position.start.line] = new_tasktext
+
+			// update in-memory representation of task (or subtask!)
+			this.reflectTaskChangesInMemory(task, new_tasktext)
+
+	        return lines.join("\n");
+	    };
+	}
+
 	getUpdateTaskDateProcessor(task, new_date, start_time, end_time, new_end_date, priority) {
 		return (content) => {
 			const lines = content.split("\n");
@@ -2264,10 +2404,8 @@ class TaskSuggester extends obsidian.SuggestModal {
 			// replace existing priority
 			if (new_tasktext.match(/[⏫🔼🔽⏬]/u) && (priority != null)) {
 				new_tasktext = new_tasktext.replace(/([⏫🔼🔽⏬])/u,(priority?priority:""))
-				task.priority = priority?TASK_ICONNAMES[priority]:undefined
 			} else if (priority) {
 				new_tasktext = new_tasktext + " " + priority
-				task.priority = priority?TASK_ICONNAMES[priority]:undefined
 			}
 
 			// handle end-date removal (do this before start-date to ensure proper removal of both)
@@ -2276,7 +2414,6 @@ class TaskSuggester extends obsidian.SuggestModal {
 					//remove inline task-date
 					new_tasktext = new_tasktext.replace(/^(.*?[📅⏳🛫] \d\d\d\d-\d\d-\d\d)( - \d\d\d\d-\d\d-\d\d)(?:\s+)?(.*)$/u, "$1" + " " + "$3");
 				}
-				task.date_range_end = undefined
 			}
 
 			// handle start-date
@@ -2286,8 +2423,6 @@ class TaskSuggester extends obsidian.SuggestModal {
 						//remove inline task-date
 						new_tasktext = new_tasktext.replace(/^(.*?)(?:\s+)?([📅⏳🛫] \d\d\d\d-\d\d-\d\d)(?:\s+)?(.*)$/u, "$1" + " " + "$3");
 					}
-					task.date = undefined
-					task.init_date = undefined
 
 				} else {
 					if (task.datesource == "daily_note") {
@@ -2301,8 +2436,6 @@ class TaskSuggester extends obsidian.SuggestModal {
 							new_tasktext = `${new_tasktext} 📅 ${new_date.format("YYYY-MM-DD")}`;
 						}
 					}
-					task.date = new_date
-					task.init_date = new_date
 
 				}
 			}
@@ -2316,7 +2449,6 @@ class TaskSuggester extends obsidian.SuggestModal {
 					//add new inline end-date
 					new_tasktext = new_tasktext.replace(/(.*[📅⏳🛫] \d\d\d\d-\d\d-\d\d)(?:\s+)?(.*)$/u, "$1" + " - " + new_end_date.format("YYYY-MM-DD") + " " + "$2");
 				}
-				task.date_range_end = new_end_date
 			}
 
 			// remove start-time (and end-time if set)
@@ -2326,8 +2458,6 @@ class TaskSuggester extends obsidian.SuggestModal {
 				} else if (task.start_date) {
 					new_tasktext = new_tasktext.replace(/(.*- \[.\] )(\d\d?:\d\d)(?:\s+)?(.*)$/, "$1" + "$3")
 				}
-				task.start_date = undefined
-				task.end_date = undefined
 			}
 
 			// remove end-time
@@ -2335,7 +2465,6 @@ class TaskSuggester extends obsidian.SuggestModal {
 				if (task.end_date){
 					new_tasktext = new_tasktext.replace(/(.*- \[.\] \d\d?:\d\d )(- \d\d?:\d\d )(?:\s+)?(.*)$/, "$1" + " " + "$3")
 				}
-				task.end_date = undefined
 			}
 
 			const [start_date, end_date] = this.get_start_end_date(task.date, start_time, end_time, task.parent_task)
@@ -2347,7 +2476,6 @@ class TaskSuggester extends obsidian.SuggestModal {
 				} else {
 					new_tasktext = new_tasktext.replace(/(.*- \[.\] )(?:\s+)?(.*)/, "$1" + `${start_time} ` + "$2")
 				}
-				task.start_date = start_date
 			}
 
 			if (end_time) {
@@ -2360,24 +2488,52 @@ class TaskSuggester extends obsidian.SuggestModal {
 						new_tasktext = new_tasktext.replace(/(.*- \[.\] \d\d?:\d\d)(?:\s+)?(.*)/, "$1" + ` - ${end_time} ` + "$2");
 					}
 				}
-				task.end_date = end_date
 			}
 
 			lines[task.meta.position.start.line] = new_tasktext
+
+			// update in-memory representation of task (or subtask!)
+			this.reflectTaskChangesInMemory(task, new_tasktext)
 
 			return lines.join("\n");
 		};
 	}
 
 	async removeTaskFromFile(plugin, task) {
+		// TODO update in-memory tasks that contain the task!
 		await plugin.app.vault.process(plugin.app.vault.getFileByPath(task.path),
-					(content)=> {
-						const lines = content.split("\n");
-						return [
-							...lines.slice(0, task.meta.position.start.line),
-							...lines.slice(task.meta.position.start.line + (task.additional_text?task.additional_text.length:0) + 1)
-							].join("\n")
-					})
+			(content)=> {
+				const lines = content.split("\n");
+				return [
+					...lines.slice(0, task.meta.position.start.line),
+					...lines.slice(task.meta.position.start.line + (task.full_text.split("\n").length))
+					].join("\n")
+			})
+
+		// update in-memory representation of parent-tasks
+		const nlines = task.full_text.split("\n").length
+		function update_parents(task) {
+			if (task.parent_task) {
+				const subtask_idx = task.parent_task.subtasks.indexOf(task)
+				if (subtask_idx > -1) {
+					task.parent_task.subtasks.splice(subtask_idx, 1)
+					// remove subtask from full-text
+					task.parent_task.full_text = task.parent_task.full_text.replace("\n" + task.full_text, "")
+					// update line-number of all subsequent subtasks
+					for (t of task.parent_task.subtasks.slice(subtask_idx)) {
+						t.meta.position.start.line = t.meta.position.start.line - nlines
+					}
+
+
+				}
+
+				update_parents(task.parent_task)
+			}
+		}
+		update_parents(task)
+
+		plugin.app.vault.trigger("TaskFinder_rerender")
+
 	}
 
 	async updateTaskDateInFile(plugin, task, new_date, start_time, end_time, new_end_date, priority) {
@@ -2422,7 +2578,7 @@ class TaskSuggester extends obsidian.SuggestModal {
 			task,
 			new_date,
 			(start_time?start_time:(task.start_date?task.start_date.format('HH:mm'):null)),
-			(end_time?end_time:(task.date_range_end?task.date_range_end.format('HH:mm'):null)),
+			(end_time?end_time:(task.end_date?task.end_date.format('HH:mm'):null)),
 			new_end_date,
 			priority
 			)
@@ -2553,17 +2709,10 @@ class TaskSuggester extends obsidian.SuggestModal {
 			if (el_add.style.display == "none") {el_add.style.display = "flex"} else {el_add.style.display = "none"}
 		})
 
-
-
-
-
-
-
 		function makeRemoveButton(el, tag, icon, color) {
 			const b = el.createEl("button", {cls:"taskfinder_taskicon_contextmenu_remove_button"})
 			b.id = "taskicon_edit_button"
 			suggester.addTaskIcon(b, icon, color, tag, "remove: ")
-
 			b.addEventListener("click", (event) => {
 				event.preventDefault()
 				event.stopPropagation()
@@ -2881,50 +3030,22 @@ class TaskSuggester extends obsidian.SuggestModal {
 
 		const tasktextEl = txtdiv.createEl('div', {cls:'task_finder_item_text_container'});
 
-		// add a button to show/hide subtasks)
-		let subtaskbuttonEl;
 		let subtaskContainerEl;
 
 		if (match.subtasks && match.subtasks.length > 0) {
 				subtaskContainerEl = taskContainerEl.createEl("div", {cls:"subtask_container"})
 			if (always_show_subtasks) {
 				subtaskContainerEl.classList.add("show_subtasks")
-			} else {
-				subtaskbuttonEl = tasktextEl.createEl("button", {attr:{id:"task_finder_show_subtask_button"}})
-				obsidian.setIcon(subtaskbuttonEl, "square-stack")
 			}
 		}
-
-		if (!always_show_subtasks) {
-			if (match.subtasks && match.subtasks.length > 0) {
-
-				if (this.plugin.settings.expandSubTasks) {
-					subtaskContainerEl.classList.add("show_subtasks")
-				} else {
-
-				subtaskbuttonEl.addEventListener("mouseenter", () => {
-					subtaskContainerEl.classList.add("show_subtasks");
-					})
-
-				taskContainerEl.addEventListener("mouseleave", () => {
-					subtaskContainerEl.classList.remove("show_subtasks");
-					})
-				}
-
-				subtaskbuttonEl.addEventListener("click", () => {
-					subtaskContainerEl.classList.toggle("show_subtasks");
-					})
-			}
-		}
-
 
 		// open openTaskEditor modal if task is clicked
 		if (open_editor_on_click) {
-			tasktextEl.addEventListener("click", (event) => {
+			taskdiv.addEventListener("click", (event) => {
 				this.openTaskEditor(event, this.plugin, match)
 			})
 
-			tasktextEl.addEventListener("contextmenu", (event) => {
+			taskdiv.addEventListener("contextmenu", (event) => {
 				event.preventDefault()
 				this.openContextMenu(event, match)
 			})
@@ -2973,23 +3094,25 @@ class TaskSuggester extends obsidian.SuggestModal {
 			const add_txt = tasktextEl.createEl('div', {cls:'task_finder_additional_text_container'});
 
 			let add_i = 0
-			let n_subtasks = 0
+			//let n_subtasks = 0
 			for (const add_line of match.additional_text) {
-				// special treatment for subtasks
-				const issubtask = add_line.trim().match(/^- \[.\]/)
-				if (issubtask) {
-					if (!this.plugin.settings.includeSubTasks) {
-						add_txt.createEl("div").innerHTML = this.md2html(add_line)
-						add_i += 1
-					} else {
-						n_subtasks += 1
-					}
-				} else {
-					// TODO find better way to avoid showing additional text of subtasks
-					if (add_line.match(/^\t\S/)) {
-						add_txt.createEl("div").innerHTML = this.md2html(add_line.replace(/^(\t)?(.+)/, "$2"))
-					}
-				}
+				////special treatment for subtasks
+				// const issubtask = add_line.trim().match(/^- \[.\]/)
+				// if (issubtask) {
+					// if (!this.plugin.settings.includeSubTasks) {
+						// add_txt.createEl("div").innerHTML = this.md2html(add_line)
+						// add_i += 1
+					// } else {
+						// n_subtasks += 1
+					// }
+				// } else {
+					////TODO find better way to avoid showing additional text of subtasks
+					// if (add_line.match(/^\t\S/)) {
+						// add_txt.createEl("div").innerHTML = this.md2html(add_line.replace(/^(\t)?(.+)/, "$2"))
+					// }
+				// }
+
+				add_txt.createEl("div").innerHTML = this.md2html(add_line)
 
 				if (add_i > additional_text_clip) {
 					add_txt.createEl("div", {text:'...'})
@@ -2997,6 +3120,34 @@ class TaskSuggester extends obsidian.SuggestModal {
 					}
 			}
 		}
+
+
+		// add a button to show/hide subtasks)
+		let subtaskbuttonEl;
+		if (!always_show_subtasks) {
+			if (match.subtasks && match.subtasks.length > 0) {
+				subtaskbuttonEl = s.createEl("button", {attr:{id:"task_finder_show_subtask_button"}})
+				obsidian.setIcon(subtaskbuttonEl, "square-stack")
+
+				if (this.plugin.settings.expandSubTasks) {
+					subtaskContainerEl.classList.add("show_subtasks")
+				} else {
+
+				subtaskbuttonEl.addEventListener("mouseenter", () => {
+					subtaskContainerEl.classList.add("show_subtasks");
+					})
+
+				taskContainerEl.addEventListener("mouseleave", () => {
+					subtaskContainerEl.classList.remove("show_subtasks");
+					})
+				}
+
+				subtaskbuttonEl.addEventListener("click", () => {
+					subtaskContainerEl.classList.toggle("show_subtasks");
+					})
+			}
+		}
+
 
 		// add remaining tags
 		const footnote = tasktextEl.createEl('div', {cls:'task_finder_item_footnote'});
@@ -3077,7 +3228,7 @@ class TaskSuggester extends obsidian.SuggestModal {
 			}
 			taskViewTimeEl.setAttribute("data-is-before", usedate.isBefore())
 
-			taskViewTimeEl.setAttribute("data-checked", match.meta.task == "x")
+			taskViewTimeEl.setAttribute("data-checked", match.task_status == "x")
 		}
 
 		// render subtasks
@@ -3124,6 +3275,7 @@ class TaskSuggester extends obsidian.SuggestModal {
 					{additional_text_clip:additional_text_clip,
 					 print_today_duration:print_today_duration,
 					 always_show_checkbox:always_show_checkbox,
+					 always_show_subtasks:always_show_subtasks,
 					 open_editor_on_click:open_editor_on_click}
 					)
 				subtask_rendered = true
@@ -3502,307 +3654,389 @@ class TaskSuggester extends obsidian.SuggestModal {
 }
 
 
-function getTaskCache(plugin, checked='all') {
-	const file_cache = plugin.app.metadataCache.fileCache
-	const metadata_cache = plugin.app.metadataCache.metadataCache
-	let found = {}
-	let contents = []
+async function getTasks(plugin, checked=null) {
+	if (!checked) {
+		checked = plugin.settings.includeStatus
+	}
 
+	// handle excluded folders regex patterns
 	let excludedFolders = Object.groupBy(plugin.settings.excludedFolders, (f)=> f.startsWith("regex:"))
 	if (excludedFolders[true]) {
 		excludedFolders[true] = excludedFolders[true].map((ef) => new RegExp(ef.replace("regex:", "").trimStart()))
 	}
+	plugin.taskCache = []
 
-	for (const [path, c_file] of Object.entries(file_cache).filter(([key]) => key.endsWith('.md'))) {
-		if (!(c_file["hash"] in metadata_cache)) { continue }
+	let number_of_updated_files = []
+	for (const [path, c_file] of Object.entries(plugin.app.metadataCache.fileCache)) {
+		// consider only markdown files
+		if (!path.endsWith('.md')) {continue}
+		// consider only files with cached properties
+		if (!c_file) {continue}
 
 		//exclude files in excludedFolders (and subirectories thereof)
 		if ( excludedFolders[false] && excludedFolders[false].some( (ef) => path.startsWith(ef) ) ) { continue }
 		if ( excludedFolders[true] && excludedFolders[true].some( (ef) => path.match(ef) ) ) { continue }
 
-		let c_meta = metadata_cache[c_file["hash"]]
-
-		// if there are no lists in the file, we can ignore it
-		if (!("listItems" in c_meta)) { continue }
-		// TODO check if there is a better way to identify "subtasks"
-		const all_tasks = c_meta.listItems.filter((obj) => ("task" in obj))
-		if (all_tasks.length == 0) { continue }
-
-/* 		for (t of all_tasks) {
-			t.sublist = c_meta.listItems.filter((obj) => obj.parent == t.position.start.line)
+		// reindex files only if they have changed
+		//if (path in plugin.taskCache) {
+		//	continue
+		//}
+		number_of_updated_files.push(path)
+		const tasks = await getTasksOfFile(plugin, path, checked)
+		if (tasks) {
+			plugin.taskCache[path] = tasks
 		}
- */
-
-		let file_tags = c_meta.frontmatter?.tags
-
-		if (file_tags) {file_tags = Array.from(file_tags, (t)=>`#${t}`) }
-
-		let tasks;
-		if ( checked == 'unchecked') {
-			tasks = all_tasks.filter((t) => t.task != "x")
-		} else if ( checked == 'checked' ) {
-			tasks = all_tasks.filter((t) => t.task == "x")
-		} else if ( checked == 'all' ) {
-			tasks = all_tasks
-		}
-		if ( tasks.length > 0 ) { found[path] = [tasks, file_tags, c_file.hash] }
-
 	}
 
-	return found
+	this.app.vault.trigger("TaskFinder_rerender")
+
+	return number_of_updated_files
 }
 
+async function getTasksOfFile(plugin, path, checked=null, content=null, c_meta=null) {
+	if (!checked) {
+		checked = plugin.settings.includeStatus
+	}
 
-async function getTasks(plugin, checked='all') {
-	const daily_note_date_fmt_regex = new RegExp(plugin.settings.dailyNoteFilenameFmt.replaceAll(/[YMD]/g, "\\d"))
+	// first check the cache before loading the file-content!
+	const cacheData = getTasksCacheOfFile(plugin, path, checked, c_meta)
+	if (!cacheData) {
+		return []
+	}
 
-	const task_file_cache = getTaskCache(plugin, checked)
-	// remove all hashes that no longer exist in the cache (deleted/changed files)
-	const current_file_hashes = Object.values(task_file_cache).map((a)=> a[2])
-	for (const hash in plugin.taskCache) {
-		if (!current_file_hashes.includes(hash)) {
-			delete plugin.taskCache[hash]
+	const tasks = []
+	const parsed_lines = []
+	const contentlines = (content?content:(await plugin.app.vault.cachedRead(plugin.app.vault.getFileByPath(path)))).split("\n")
+
+
+	for (const m of cacheData.tasks ) {
+		// avoid parsing tasks multiple times (sub-tasks are parsed together with the parent but also indexed by the cache)
+		if (parsed_lines.contains(m.position.start.line)) {continue}
+		parsed_lines.push(m.position.start.line)
+
+		const task_lines = [contentlines[m.position.start.line]]
+
+		// find prefix characters before task-definition
+		const task_prefix = task_lines[0].match(/^([^\-]*)- \[.\]/)[1]
+
+		for (const [lidx, l] of contentlines.slice(m.position.start.line + 1).entries()) {
+			// only use full "tab" to identify additional-lines (or subtasks)
+			if(l.startsWith(task_prefix+"\t")) {
+			//if (l.match(/^\t+(\S)?/)) {
+				task_lines.push(l)
+				parsed_lines.push(m.position.start.line + 1 + lidx)
+			} else {
+				break
+			}
+		}
+		const task_meta = {path:path, meta:m, file_tags:cacheData.file_tags, task_prefix:task_prefix}
+		const task = parseTaskString(task_lines, task_meta)
+
+		// handle Daily Note dates
+		if (!task.date) {
+			// check if task is defined in a note whose title starts with a date
+			const fname = path.split("/").slice(-1)[0].split(".")[0]
+
+			date = moment(fname, plugin.settings.dailyNoteFilenameFmt, true);
+			if ( date.isValid() ) {
+				task.datesource = "daily_note";
+				task.date = date
+			}
+		}
+
+		tasks.push(task)
+	}
+	return tasks
+}
+
+function getTasksCacheOfFile(plugin, path, checked=null, c_meta=null) {
+	if (!checked) {
+		checked = plugin.settings.includeStatus
+	}
+
+	const metadata_cache = plugin.app.metadataCache.metadataCache
+
+	const c_file = plugin.app.metadataCache.fileCache[path]
+	if (!c_file) {
+		new obsidian.Notice(`TaskFinder: Unable to parse tasks from file ${path}... it is not in the fileCache!`)
+		return null
+		}
+
+	if (c_meta == null) {
+		c_meta = plugin.app.metadataCache.metadataCache[c_file["hash"]]
+	}
+
+	if (!c_meta) {
+		new obsidian.Notice(`TaskFinder: Unable to parse tasks from file ${path}... it is not in the metadataCache!`)
+		return null
+		}
+
+	// if there are no lists in the file, we can ignore it
+	if (!("listItems" in c_meta)) { return null}
+
+	let tasks = c_meta.listItems.filter((obj) => ("task" in obj))
+	if (tasks.length == 0) { return null }
+
+	let file_tags = c_meta.frontmatter?.tags
+	if (file_tags) {file_tags = Array.from(file_tags, (t)=>`#${t}`) }
+
+	if ( checked == 'unchecked') {
+		tasks = tasks.filter((t) => t.task != "x")
+	} else if ( checked == 'checked' ) {
+		tasks = tasks.filter((t) => t.task == "x")
+	} else if ( checked == 'all' ) {
+		tasks = tasks
+	}
+
+	if ( tasks.length > 0 ) {
+		return {"tasks":tasks, "file_tags":file_tags, "hash":c_file.hash}
+	}
+
+}
+
+function parseTaskString(task_string, metadata=null) {
+
+	function add_line_to_task(task, line) {
+		task.full_text = (task.full_text?task.full_text + "\n":"") + line
+		if (task.parent_task) {
+			add_line_to_task(task.parent_task, line)
 		}
 	}
 
-	let number_of_updated_files = []
-	for (const [path, [task_meta, file_tags, hash]] of Object.entries(task_file_cache)) {
-		// record of subtasks
-		const identified_subtasks = {pos:[], subtask_container:[], parent:[]}
+	// parse a full task string (incl. sub-tasks and comments)
+	let task_line
+	let additional_lines
 
-		// reindex files only if hash changed
-		if (hash in plugin.taskCache) {
-			continue
+	// in case a string is provided, split it into lines
+	[task_line, ...additional_lines] = (Array.isArray(task_string)?task_string:task_string.split("\n"))
+
+	const task = parseTaskLine(task_line, null, metadata)
+	task.full_text = task_line//(Array.isArray(task_string)?task_string.join("\n"):task_string)
+	task.subtasks = []
+	task.additional_text = []
+
+	const startline = task.meta.position.start.line
+
+	// check for sub-tasks and comment lines
+	const prefix_offset = (task.task_prefix?task.task_prefix.length:0)
+	const parent_tab_match = task_line.slice(prefix_offset).match(/^\t+/)
+	let parent_indent_level = (parent_tab_match?parent_tab_match[0].length:0) + 1
+	if (parent_indent_level > 1) {console.log(task_line)}
+
+	let curr_task_at_level = {parent_indent_level:task}
+	for (let [lidx, add_line] of additional_lines.entries()) {
+		// identify indent level of line
+		let indent_level = parent_indent_level
+
+		while (true) {
+			if (add_line.slice(prefix_offset).startsWith("\t")) {
+				add_line = add_line.slice(1)
+				indent_level += 1
+			} else if (add_line.slice(prefix_offset).startsWith(" ".repeat(4))) {
+				// TODO make number of spaces recognized as tabs configurable
+				add_line = add_line.slice(4)
+				indent_level += 1
+			} else {
+				break
+			}
+		}
+		// check if line represents a subtask
+		let parent_task = (curr_task_at_level[indent_level]?curr_task_at_level[indent_level]:task)
+
+		const subtask = parseTaskLine(add_line, parent_task, metadata)
+
+		if (subtask) {
+			//subtask.full_text = subtask.parent_task.full_text
+			//subtask.full_text = additional_lines[lidx]
+			add_line_to_task(subtask, additional_lines[lidx])
+
+			subtask.subtasks = []
+			subtask.additional_text = []
+
+			subtask.parent_task.subtasks.push(subtask)
+			subtask.meta = structuredClone(parent_task.meta)
+			subtask.meta.position.start.line = startline + lidx + 1
+			curr_task_at_level[indent_level + 1] = subtask
+
+			subtask.indent_level = indent_level
+
+		} else {
+			parent_task.additional_text.push(add_line)
+
+			add_line_to_task(parent_task, additional_lines[lidx])
+
+			// if the parent_task is a subtask, add line to the "full-text" of the subtask
 		}
 
-		number_of_updated_files.push(path)
-		plugin.taskCache[hash] = []
 
 
-		const content = await app.vault.cachedRead(plugin.app.vault.getFileByPath(path))
-		for (const m of task_meta ) {
-			const full_text = content.split("\n")[m.position.start.line]
-			//let tasktext = full_text
-			let task_match = full_text.match(/^([^-]+)?- \[(.)\] (.*)/)
+	}
 
-			if ( task_match ) {
-				const task = {}
-				const subtasks = [] // subtask container array passed as reference and filled later!
+	return task
+}
 
-				const task_prefix = task_match[1];  // (in case task is inside a callout etc.)
-				const task_status = task_match[2];
-				let tasktext = task_match[3];
-				let additional_text = []
-				//for (l of content.split("\n").slice(m.position.start.line + 1)) {
+function parseTaskLine(task_line, parent_task=null, metadata=null) {
+	// parse a task line (i.e. "- [ ] ...")
 
-				const contentlines = content.split("\n").slice(m.position.start.line + 1)
-				for (addl in contentlines) {
-					l = contentlines[addl]
-					// strip off task-prefix (if there is one)
+	const task = {}
+	if (metadata) {Object.assign(task, metadata)}
 
-					if (task_prefix) {
-						if (l.startsWith(task_prefix?task_prefix:"")) {
-							l = l.slice(task_prefix.length);
-						} else {
-							break
-						}
-					}
+	const taskmatch = task_line.match(/^([^-]+)?- \[(.)\] (.*)/)
+	// if the first line does not represent a task, return null (i.e. it's just a comment line)
+	if (!taskmatch) {return null}
 
-					// check if the line actually represents a subtask (i.e. indended with a tab)
-					if (l.match(/^\t- \[.\]/)) {
-						identified_subtasks.pos.push(m.position.start.line + 1 + Number(addl))
-						identified_subtasks.subtask_container.push(subtasks)
-						identified_subtasks.parent.push(task)
-					}
+	let [_, task_prefix, task_status, tasktext] = taskmatch
 
-					// only use full "tab" to identify additional-lines (or subtasks)
-					if (l.match(/^\t+(\S)?/)) {
-						additional_text.push(l)
-					} else {
-						break
-					}
+	// parse date (and optional date-range)
+	let datematch = tasktext.match(/(?<=^|\s)([📅⏳🛫]) (\d\d\d\d-\d\d-\d\d)(?: - (\d\d\d\d-\d\d-\d\d))?((?:, \d\d\d\d-\d\d-\d\d)+)?(?=\s|$)/u)
+
+	let datestr
+	let date;
+	let date_range_end;
+	let start_time;
+	let start_date;
+	let end_time;
+	let end_date;
+	let datesource;
+	let dateicon;
+	let multidates;
+
+	if ( datematch ) {
+		[datestr, dateicon, date, date_range_end, multidates] = datematch
+		date = moment(date)
+		date_range_end = date_range_end?moment(date_range_end):null
+
+		datesource = dateicon
+		tasktext = tasktext.replace(datestr, "")
+
+		if (multidates) {
+			multidates = multidates.split(",").slice(1).map(d=>moment(d.trim()))
+		}
+	}
+
+	// parse recurrance
+	let recurrancematch = tasktext.match(/🔁\s\bevery\b(?:\s(\d+)\s(\b(?:years|months|weeks|days)\b))?(\s\b(?:year|month|week|day)\b)?/i);
+	let recurrance_str, recurrance_n, recurrance_n_unit, recurrance_unit
+	if (recurrancematch) {
+		[recurrance_str, recurrance_n, recurrance_n_unit, recurrance_unit] = recurrancematch
+
+		tasktext = tasktext.replace(recurrance_str, "")
+
+		if (recurrance_n){
+			recurrance_n = Number(recurrance_n)
+			recurrance_unit = recurrance_n_unit.slice(0, -1)
+		} else if (recurrance_unit) {
+			recurrance_n = 1
+		}
+
+		recurrance_unit = recurrance_unit.trim().toLowerCase()
+		if (recurrance_unit == "day") {recurrance_unit="dayofyear"}
+		if (recurrance_unit == "week") {
+			recurrance_unit="dayofyear"
+			recurrance_n = 7*recurrance_n
+			}
+
+	}
+
+	// parse start- and end-time of task
+	// TODO allow dates anywhere?
+	const timematch = tasktext.match(/^(\d?\d:\d\d)(?: - )?(\d?\d:\d\d)?/)
+	let found_datestr;
+
+	if ( timematch ){
+		[found_datestr, start_time, end_time] = timematch
+		// strip off found time string from tasktext
+		tasktext = tasktext.replace(found_datestr, "")
+	}
+
+	let recurr_n;
+	let init_date;
+
+	if ( date ) {
+		init_date = date.clone()
+
+		// handle recurrance
+		if (recurrance_n) {
+			const now = moment()
+			// in case the initial task-date is before now, re-schedule to the next (future) occurance
+			if (date.isBefore(now.startOf("day"))) {
+				const recurr_diff = now.get(recurrance_unit) - date.get(recurrance_unit)
+				recurr_n = Math.floor(recurr_diff/recurrance_n)*recurrance_n
+
+				date = date.add(recurr_n, recurrance_unit=="dayofyear"?"days":recurrance_unit)
+
+				// check if we need to add a full period
+				if (date.isBefore(now.startOf("day"))) {
+					recurr_n += recurrance_n
+					date = date.add(recurrance_n, recurrance_unit=="dayofyear"?"days":recurrance_unit)
 				}
-
-				// push subtasks to dedicated array
-				const subtask_idx = identified_subtasks.pos.indexOf(m.position.start.line)
-				if ( subtask_idx > -1 ) {
-					task.parent_task = identified_subtasks.parent[subtask_idx]
-					identified_subtasks.subtask_container[subtask_idx].push(task)
-				} else {
-					plugin.taskCache[hash].push(task)
-				}
-
-				// parse date (and optional date-range)
-				//let datematch = tasktext.match(/(?<=^|\s)([📅⏳🛫]) (\d\d\d\d-\d\d-\d\d)(?: - (\d\d\d\d-\d\d-\d\d))?(?=\s|$)/u)
-				let datematch = tasktext.match(/(?<=^|\s)([📅⏳🛫]) (\d\d\d\d-\d\d-\d\d)(?: - (\d\d\d\d-\d\d-\d\d))?((?:, \d\d\d\d-\d\d-\d\d)+)?(?=\s|$)/u)
-
-				let datestr
-				let date;
-				let date_range_end;
-				let start_time;
-				let start_date;
-				let end_time;
-				let end_date;
-				let datesource;
-				let dateicon;
-				let multidates;
-
-				if ( datematch ) {
-					[datestr, dateicon, date, date_range_end, multidates] = datematch
-					date = moment(date)
-					date_range_end = date_range_end?moment(date_range_end):null
-
-					datesource = TASK_ICONNAMES[dateicon]
-					tasktext = tasktext.replace(datestr, "")
-
-					if (multidates) {
-						multidates = multidates.split(",").slice(1).map(d=>moment(d.trim()))
-					}
-
-				} else {
-					// check if task is defined in a note whose title starts with a date
-					const fname = path.split("/").slice(-1)[0].split(".")[0]
-
-					date = moment(fname, plugin.settings.dailyNoteFilenameFmt, true);
-					if ( date.isValid() ) {
-						datesource = "daily_note";
-					} else {
-						date = null;
-					}
-
-				}
-
-				// parse recurrance
-				let recurrancematch = tasktext.match(/🔁\s\bevery\b(?:\s(\d+)\s(\b(?:years|months|weeks|days)\b))?(\s\b(?:year|month|week|day)\b)?/i);
-				let recurrance_str, recurrance_n, recurrance_n_unit, recurrance_unit
-				if (recurrancematch) {
-					[recurrance_str, recurrance_n, recurrance_n_unit, recurrance_unit] = recurrancematch
-
-					tasktext = tasktext.replace(recurrance_str, "")
-
-					if (recurrance_n){
-						recurrance_n = Number(recurrance_n)
-						recurrance_unit = recurrance_n_unit.slice(0, -1)
-					} else if (recurrance_unit) {
-						recurrance_n = 1
-					}
-
-					recurrance_unit = recurrance_unit.trim().toLowerCase()
-					if (recurrance_unit == "day") {recurrance_unit="dayofyear"}
-					if (recurrance_unit == "week") {
-						recurrance_unit="dayofyear"
-						recurrance_n = 7*recurrance_n
-						}
-
-				}
-
-				// parse start- and end-time of task
-				// TODO allow dates anywhere?
-				const timematch = tasktext.match(/^(\d?\d:\d\d)(?: - )?(\d?\d:\d\d)?/)
-				let found_datestr;
-
-				if ( timematch ){
-					[found_datestr, start_time, end_time] = timematch
-					// strip off found time string from tasktext
-					tasktext = tasktext.replace(found_datestr, "")
-				}
-
-
-				let recurr_n;
-				let init_date;
-
-				if ( date ) {
-					init_date = date.clone()
-
-					// handle recurrance
-					if (recurrance_n) {
-						const now = moment()
-						// in case the initial task-date is before now, re-schedule to the next (future) occurance
-						if (date.isBefore(now.startOf("day"))) {
-							const recurr_diff = now.get(recurrance_unit) - date.get(recurrance_unit)
-							recurr_n = Math.floor(recurr_diff/recurrance_n)*recurrance_n
-
-							date = date.add(recurr_n, recurrance_unit=="dayofyear"?"days":recurrance_unit)
-
-							// check if we need to add a full period
-							if (date.isBefore(now.startOf("day"))) {
-								recurr_n += recurrance_n
-								date = date.add(recurrance_n, recurrance_unit=="dayofyear"?"days":recurrance_unit)
-							}
-
-						}
-					}
-				}
-
-				// TODO avoid duplication and use TaskSuggester.get_start_end_date(...) method!
-
-				// use parent-task date as time-anchor if no explicit date is set
-				// (to allow setting start-end-times on sub-tasks without having to add the date again)
-				// Do this AFTER re-scheduling recurring tasks to ensure start-date is propagated properly as well
-				let usedate
-				if (date) {
-					usedate = date
-				} else if (task.parent_task && task.parent_task.date) {
-					usedate = task.parent_task.date
-				}
-				//const usedate = (date?date:task.parent_task.date).clone()
-				if (usedate) {
-					if (start_time){start_date = moment(`${usedate.format("YYYY-MM-DD")}T${start_time.padStart(5, '0')}`)}
-					if (end_time){end_date = moment(`${usedate.format("YYYY-MM-DD")}T${end_time.padStart(5, '0')}`)}
-				}
-
-				// parse inline-tags
-				let tags = tasktext.match(/((?:\s)?#[^\s]+(?:\s)?)/g)
-				if ( tags ) {
-					for (i in tags) {
-						tasktext = tasktext.replace(tags[i], " ")
-						tags[i] = tags[i].trim()
-					}
-				}
-
-				// parse priority
-				let priority;
-
-				if (tasktext.contains("⏫")) {
-					priority = TASK_ICONNAMES["⏫"]
-				} else if (tasktext.contains("🔼")) {
-					priority = TASK_ICONNAMES["🔼"]
-				} else if (tasktext.contains("🔽")) {
-					priority = TASK_ICONNAMES["🔽"]
-				} else if (tasktext.contains("⏬")) {
-					priority = TASK_ICONNAMES["⏬"]
-				}
-
-				tasktext = tasktext.replace(/[⏫🔼🔽⏬]/u, "")
-
-				Object.assign(task, {
-					path:path,
-					meta:m,
-					full_text:full_text,
-					text:tasktext,
-					task_status:task_status,
-					date:date,
-					date_range_end:date_range_end,
-					multidates:multidates,
-					init_date:init_date,
-					start_date:start_date,
-					end_date:end_date,
-					datesource:datesource,
-					tags:tags,
-					priority:priority,
-					file_tags:file_tags,
-					additional_text:additional_text,
-					recurrance:recurrance_str?{str:recurrance_str.slice(2).trim(), recurr_n:recurr_n, recurrance_unit:recurrance_unit, recurrance_n:recurrance_n}:null,
-					subtasks:subtasks
-				})
 
 			}
 		}
 	}
 
-	return number_of_updated_files
-}
+	// TODO avoid duplication and use TaskSuggester.get_start_end_date(...) method!
 
+	// use parent-task date as time-anchor if no explicit date is set
+	// (to allow setting start-end-times on sub-tasks without having to add the date again)
+	// Do this AFTER re-scheduling recurring tasks to ensure start-date is propagated properly as well
+	let usedate
+	if (date) {
+		usedate = date
+	} else if (parent_task && parent_task.date) {
+		usedate = parent_task.date
+	}
+
+	if (usedate) {
+		if (start_time){start_date = moment(`${usedate.format("YYYY-MM-DD")}T${start_time.padStart(5, '0')}`)}
+		if (end_time){end_date = moment(`${usedate.format("YYYY-MM-DD")}T${end_time.padStart(5, '0')}`)}
+	}
+
+	// parse inline-tags
+	let tags = tasktext.match(/((?:\s)?#[^\s]+(?:\s)?)/g)
+	if ( tags ) {
+		for (i in tags) {
+			tasktext = tasktext.replace(tags[i], " ")
+			tags[i] = tags[i].trim()
+		}
+	}
+
+	// parse priority
+	let priority;
+
+	if (tasktext.contains("⏫")) {
+		priority = TASK_ICONNAMES["⏫"]
+	} else if (tasktext.contains("🔼")) {
+		priority = TASK_ICONNAMES["🔼"]
+	} else if (tasktext.contains("🔽")) {
+		priority = TASK_ICONNAMES["🔽"]
+	} else if (tasktext.contains("⏬")) {
+		priority = TASK_ICONNAMES["⏬"]
+	}
+
+	tasktext = tasktext.replace(/[⏫🔼🔽⏬]/u, "")
+
+	Object.assign(task, {
+		text:tasktext,
+		task_status:task_status,
+		date:date,
+		date_range_end:date_range_end,
+		multidates:multidates,
+		init_date:init_date,
+		start_date:start_date,
+		end_date:end_date,
+		datesource:datesource,
+		tags:tags,
+		priority:priority,
+		recurrance:recurrance_str?{str:recurrance_str.slice(2).trim(), recurr_n:recurr_n, recurrance_unit:recurrance_unit, recurrance_n:recurrance_n}:null,
+	})
+
+	if (parent_task) {
+		task.parent_task = parent_task
+	}
+
+	return task
+}
 
 
 function refreshAutocomplete(plugin, content) {
@@ -3826,6 +4060,7 @@ function refreshAutocomplete(plugin, content) {
 
 }
 
+
 async function refreshTaskCache(plugin) {
 	const startTime = performance.now();
 	const number_of_updated_files = await getTasks(plugin, checked=plugin.settings.includeStatus)
@@ -3839,32 +4074,10 @@ async function refreshTaskCache(plugin) {
 		} else {
 			msg = "TaskFinder: Refreshed task-cache for:\n  - " + number_of_updated_files.join("\n  - ");
 		};
-		if (plugin.refresh_notice) {
-			plugin.refresh_notice.hide()
-		}
-
-		plugin.refresh_notice = new obsidian.Notice(msg);
+		new obsidian.Notice(msg);
 	}
 	return number_of_updated_files
 }
-
-function getUpdateTaskContentProcessor(task, txt) {
-	return (content) => {
-		const firstline = task.meta.position.start.line
-		const lastline = task.meta.position.end.line
-
-		const lines = content.split("\n");
-		// todo add sanity check here
-
-		let before = []
-		if (firstline > 0) {
-			before = lines.slice(0, firstline)
-		}
-		const after = lines.slice(lastline+1)
-		return before.concat(txt.split("\n")).concat(after).join("\n");
-	};
-}
-
 
 async function renderSuggesterQueryResult(plugin, el, query) {
 	const ts = new TaskSuggester(plugin)
@@ -3928,7 +4141,6 @@ class TaskFinderView extends obsidian.ItemView {
 		super(leaf);
 		this.plugin = plugin
 		this.icon = "search-check"
-		this.suggester = new TaskSuggester(plugin)
 	}
 
 	getViewType() {return VIEW_NAME;}
@@ -3936,24 +4148,23 @@ class TaskFinderView extends obsidian.ItemView {
 
 	async renderSuggesterQueryResult(suggester, el, query) {
 		window.requestAnimationFrame(() => {
-			refreshTaskCache(suggester.plugin).then((number_of_updated_files) => {
-				//if (number_of_updated_files == 0) {return}
-				suggester.setContent(suggester.plugin.taskCache)
-				const suggestions = suggester.getSuggestions(query)
-				el.empty();
+			//if (number_of_updated_files == 0) {return}
+			suggester.setContent(suggester.plugin.taskCache)
+			const suggestions = suggester.getSuggestions(query)
+			el.empty();
 
-				for (const sug of suggestions){
-					suggester.renderSuggestion(sug, el)
-				}
-				if (this.plugin.settings.showTimeline) {
-					this.suggester.createTimeline(suggestions, this.slimViewEl, el)
-				}
-			})
+			for (const sug of suggestions){
+				suggester.renderSuggestion(sug, el)
+			}
+			if (this.plugin.settings.showTimeline) {
+				this.suggester.createTimeline(suggestions, this.slimViewEl, el)
+			}
 		})
 	}
 
 
 	async onOpen() {
+		this.suggester = new TaskSuggester(this.plugin)
 
 		this.contentEl.empty()
 		this.contentEl.className = "taskfinder_view_content"
@@ -4008,13 +4219,8 @@ class TaskFinderView extends obsidian.ItemView {
 			})
 
 		// connect update triggers
-		this.plugin.registerEvent(
-			app.metadataCache.on('resolved', async () => {
-				await this.reRenderSuggestions()
-				// reload TaskEditModal if open
-				this.plugin.task_edit_modal?.reload()
-				})
-		)
+		this.re_render_callback = this.reRenderSuggestions.bind(this)
+		this.plugin.app.vault.on("TaskFinder_rerender", this.re_render_callback)
 
 		await this.reRenderSuggestions()
 
@@ -4028,7 +4234,7 @@ class TaskFinderView extends obsidian.ItemView {
 	}
 
 	async onClose() {
-		app.metadataCache.off('resolved', this.reRenderSuggestions)
+		this.plugin.app.vault.off("TaskFinder_rerender", this.re_render_callback)
 		if (this.periodic_re_render_id) {
 			clearTimeout(this.periodic_re_render_id)
 		}
@@ -4041,7 +4247,7 @@ class TaskFinder extends obsidian.Plugin {
 
 	async onload() {
 
-		this.taskCache = {};
+		this.taskCache = null;
 
 		this.allQueryTags = [];
 		this.allQueryStatuses = [];
@@ -4049,6 +4255,12 @@ class TaskFinder extends obsidian.Plugin {
 
 		await this.loadSettings();
 		this.addSettingTab(new SettingTab(this.app, this));
+
+
+		this.app.workspace.onLayoutReady(() => {
+			this.activateView(false);
+		});
+
 
 		// update text of divs that shows relative time to now
 		if (this.settings.viewUpdateInterval > 0) {
@@ -4063,7 +4275,6 @@ class TaskFinder extends obsidian.Plugin {
 			);
 		};
 
-
 		this.addCommand({
 		  id: 'find-tasks',
 		  name: 'Find Tasks',
@@ -4074,6 +4285,21 @@ class TaskFinder extends obsidian.Plugin {
 				})();
 		}})
 
+		this.registerEvent(
+			app.metadataCache.on("changed", async (file, content, cache) => {
+				getTasksOfFile(this, file.path, null, content, cache).then((tasks) => {
+				// update the task-cache
+				this.taskCache[file.path] = tasks
+				// fire event to re-render views
+				this.app.vault.trigger("TaskFinder_rerender")
+				if (this.settings.showCacheRefreshMessage){
+					new obsidian.Notice(`Refreshed task-cache for: ${file.path}`);
+				}
+				}
+				)
+			})
+		)
+
 		this.addRibbonIcon('search-check', 'TaskFinder', () => {
 		  this.activateView();
 		});
@@ -4082,6 +4308,7 @@ class TaskFinder extends obsidian.Plugin {
 		  VIEW_NAME,
 		  (leaf) => new TaskFinderView(this, leaf)
 		);
+
 		this.codeBLockProcessor = this.registerMarkdownCodeBlockProcessor('taskfinder', (source, el, ctx) => {
 		    const rows = source.split('\n');
 			let query, optionlist;
@@ -4143,35 +4370,32 @@ class TaskFinder extends obsidian.Plugin {
 				 //IIFE pattern to allow async call here´
 				return (async (event) => {
 					if (detailsEl.open) {
-						refreshTaskCache(plugin).then((number_of_updated_files)=>{
-							container.empty()
-							const ts = new TaskSuggester(plugin)
-							ts.codeBlockEl = detailsEl
-							// to allow dynamic-re fetching by triggering the 'input' event on the inputEl
-							ts.inputEl.value = query
+						container.empty()
+						const ts = new TaskSuggester(plugin)
+						ts.codeBlockEl = detailsEl
+						// to allow dynamic-re fetching by triggering the 'input' event on the inputEl
+						ts.inputEl.value = query
 
-							const suggestions = ts.getSuggestions(query)
+						const suggestions = ts.getSuggestions(query)
 
-							for (const sug of suggestions){
-								ts.renderSuggestion(sug, container, {
-									compact:["inline", "compact"].includes(options.style),
-									always_show_subtasks:["visible", "true"].includes(options.subtasks),
-									render_dummy_today:["visible", "true"].includes(options.today),
-									hide_tags:options.hide_tags?.split(",")
-									})
+						for (const sug of suggestions){
+							ts.renderSuggestion(sug, container, {
+								compact:["inline", "compact"].includes(options.style),
+								always_show_subtasks:["visible", "true"].includes(options.subtasks),
+								render_dummy_today:["visible", "true"].includes(options.today),
+								hide_tags:options.hide_tags?.split(",")
+								})
 
-							};
-						});
+						};
 					};
 				});
 			};
 			detailsEl.addEventListener("toggle", getCallback(this, detailsEl, container, query))
 			this.registerEvent(
-				app.metadataCache.on('resolved', getCallback(this, detailsEl, container, query))
+				this.app.vault.on("TaskFinder_rerender", getCallback(this, detailsEl, container, query))
 			)
 
 		});
-
 
 	}
 
@@ -4185,24 +4409,26 @@ class TaskFinder extends obsidian.Plugin {
 		}
 	}
 
-	async activateView() {
+	async activateView(active=true) {
 		const { workspace } = this.app;
 
 		let leaf = null;
 		const leaves = workspace.getLeavesOfType(VIEW_NAME);
 
 		if (leaves.length > 0) {
-		  // A leaf with our view already exists, use that
-		  leaf = leaves[0];
+			// A leaf with our view already exists, use that
+			leaf = leaves[0];
 		} else {
-		  // Our view could not be found in the workspace, create a new leaf
-		  // in the right sidebar for it
-		  leaf = workspace.getRightLeaf(false);
-		  await leaf.setViewState({ type: VIEW_NAME, active: true });
+			// Our view could not be found in the workspace, create a new leaf
+			// in the right sidebar for it
+			leaf = workspace.getRightLeaf(false);
+			await leaf.setViewState({ type: VIEW_NAME, active: active });
 		}
 
 		// "Reveal" the leaf in case it is in a collapsed sidebar
-		workspace.revealLeaf(leaf);
+		if (active) {
+			workspace.revealLeaf(leaf);
+		}
 	}
 
 
@@ -4219,7 +4445,6 @@ class TaskFinder extends obsidian.Plugin {
 		// (override saveData to implement it also for builtin settings types)
 		await super.saveData(data)
 	}
-
 
 }
 
