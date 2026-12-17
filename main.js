@@ -2936,7 +2936,6 @@ class TaskSuggester extends obsidian.SuggestModal {
 		const is_today = (day?moment(day).isSame(moment(), "day"):false)
 		// add class suffix to tasks of today
 		if (is_today && grp_matches.length > 0){
-			console.log("HERE", el)
 			el.className = el.className
 			el.id = "tasks_of_today"
 			this.today_rendered = true
