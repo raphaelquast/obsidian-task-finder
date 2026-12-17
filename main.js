@@ -3001,7 +3001,7 @@ class TaskSuggester extends obsidian.SuggestModal {
 	}
 
 	createQueryDropdown(el) {
-		queryDropdown = new obsidian.DropdownComponent(el)
+		const queryDropdown = new obsidian.DropdownComponent(el)
 		queryDropdown.selectEl.className = "task_finder_query_dropdown"
 
 		queryDropdown.addOption("", "")
@@ -3615,7 +3615,7 @@ class TaskFinder extends obsidian.Plugin {
 				// check if task is defined in a note whose title starts with a date
 				const fname = path.split("/").slice(-1)[0].split(".")[0]
 
-				date = moment(fname, this.settings.dailyNoteFilenameFmt, true);
+				const date = moment(fname, this.settings.dailyNoteFilenameFmt, true);
 				if ( date.isValid() ) {
 					task.datesource = "daily_note";
 					task.date = date
@@ -3872,7 +3872,7 @@ class TaskFinder extends obsidian.Plugin {
 		// parse inline-tags
 		let tags = tasktext.match(/((?:\s)?#[^\s]+(?:\s)?)/g)
 		if ( tags ) {
-			for (i in tags) {
+			for (const i in tags) {
 				tasktext = tasktext.replace(tags[i], " ")
 				tags[i] = tags[i].trim()
 			}
@@ -3922,7 +3922,7 @@ class TaskFinder extends obsidian.Plugin {
 		let allTags = [];
 		let allFolders = [];
 		let allStatuses = [];
-		for ((t) of Object.values(content).flat()) {
+		for (const t of Object.values(content).flat()) {
 			allTags.push(t.tags?t.tags:[])
 			allTags.push(t.file_tags?t.file_tags:[])
 
@@ -3938,7 +3938,7 @@ class TaskFinder extends obsidian.Plugin {
 
 	async refreshTaskCache() {
 		const startTime = performance.now();
-		const number_of_updated_files = await this.getTasks(checked=this.settings.includeStatus)
+		const number_of_updated_files = await this.getTasks(this.settings.includeStatus)
 		this.refreshAutocomplete(this.taskCache)
 		const endTime = performance.now()
 
