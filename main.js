@@ -29,6 +29,7 @@ const DEFAULT_SETTINGS = {
 	"queryDropdownOptions":[["~?x", "todo"], ["?x", "done"]],
 	"showTimeline": true,
 	"colorTimeline":true,
+	"showEmptyQuerySuggestions":true,
 }
 
 const RANGE_COLOR_CYCLE = [
@@ -42,161 +43,6 @@ const RANGE_COLOR_CYCLE = [
 	"--color-red",
 	"--color-green",
 	]
-
-function sortByTime(a, b) {
-	const adate = (a.start_date?a.start_date:(a.date?.endOf("day")))
-	const bdate = (b.start_date?b.start_date:(b.date?.endOf("day")))
-
-    if (!moment.isMoment(adate)) {
-		if (a.priority || b.priority) {
-			return PRIORITY_RANKING.indexOf(a.priority) - PRIORITY_RANKING.indexOf(b.priority)
-		} else {
-			return 1;
-		}
-    }
-    if (!moment.isMoment(bdate)) {
-		if (a.priority || b.priority) {
-			return PRIORITY_RANKING.indexOf(a.priority) - PRIORITY_RANKING.indexOf(b.priority)
-		} else {
-			return -1;
-		}
-    }
-
-	if (adate.isSame(bdate)) {
-		// sort same-day tasks by priority (if available)
-		if (a.priority || b.priority) {
-			return PRIORITY_RANKING.indexOf(a.priority) - PRIORITY_RANKING.indexOf(b.priority)
-		} else {
-		// sort non-prioritized same-day tasks aphabetically
-		// TODO chooose same-day non-priority sorting in settings?
-			return a.text?.localeCompare(b.text)
-		}
-	} else {
-		return adate - bdate
-	}
-}
-
-function compareTags(tag1, tag2) {
-	// todo find better way to compare tags such that sub-tasks are properly considered!
-	return  tag1.startsWith(tag2) && tag1.split("/")[0] == tag2.split("/")[0]
-}
-
-
-function naturalDateParser(str, reference_date=null) {
-	let now = moment();
-	// set reference date for offsets
-	if (reference_date == null) {
-		reference_date = now
-	} else {
-		reference_date = reference_date.clone()
-	}
-
-	let regexmatch;
-	str = str.toLowerCase().trim()
-
-	// check for today / tomorrow / yesterday
-	if (str == "today") {
-		return now
-	}
-	if (str == "tomorrow") {
-		return now.add(1, "day")
-	}
-	if (str == "yesterday") {
-		return now.subtract(1, "day")
-	}
-
-	// check for day in this month / day+month in this year / full date
-	regexmatch = str.match(/^(\d{1,2})(\d{2})?(\d{4})?$/)
-	if (regexmatch) {
-		if (regexmatch[3]) {return moment(str, "DDMMYYYY")}
-		if (regexmatch[2]) {
-			const usemonth = Number(regexmatch[2])-1
-			let useyear
-			if (now.month() - 1 < usemonth) {
-				useyear = now.year()
-			} else {
-				useyear = now.year() + 1
-			}
-			return now.date(regexmatch[1]).month(usemonth).year(useyear)
-			}
-		if (regexmatch[1]) {return now.date(regexmatch[1])}
-	}
-
-	const months = {
-		"january":0, "jan":0,
-		"february":1, "feb":1,
-		"march":2, "mar":2,
-		"april":3, "apr":3,
-		"may":4, "may":4,
-		"june":5, "jun":5,
-		"july":6, "jul":6,
-		"august":7, "aug":7,
-		"september":8, "sep":8,
-		"october":9, "oct":9,
-		"november":10, "nov":10,
-		"december":11, "dec":11
-	}
-
-	regexmatch = str.match(/^(\d{1,2})\s?\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|january|february|march|april|may|june|july|august|september|october|november|december)\s?(\d{4})?\b$/i)
-	if (regexmatch) {
-		if (regexmatch[3]) {return moment([Number(regexmatch[3]), months[regexmatch[2].toLowerCase()], Number(regexmatch[1])])}
-		if (regexmatch[2]) {return now.date(regexmatch[1]).month(months[regexmatch[2].toLowerCase()])}
-	}
-
-	// check for "in x <unit>" and "x <unit> ago"
-	regexmatch = str.match(/^in (\d+) \b(day|week|month|year)s?\b/i)
-	if (regexmatch) {
-		return now.add(regexmatch[1], regexmatch[2])
-	}
-	regexmatch = str.match(/^(\d+) \b(day|week|month|year)s? ago\b/i)
-	if (regexmatch) {
-		return now.subtract(regexmatch[1], regexmatch[2])
-	}
-
-	// check for "next/previous weekday"
-	const weekdays = {
-		"monday":0, "mon":0,
-		"tuesday":1, "tue":1,
-		"wednesday":2, "wed":2,
-		"thursday":3, "thu":3,
-		"friday":4, "fri":4,
-		"saturday":5, "sat":5,
-		"sunday":6, "sun":6
-	}
-
-	const now_idx = now.weekday()
-	regexmatch = str.match(/^next \b(monday|mon|tuesday|tue|wednesday|wed|thursday|thu|friday|fri|saturday|sat|sunday|sun)\b/i)
-	if (regexmatch) {
-		const day_idx = weekdays[regexmatch[1].toLowerCase()]
-		let dt = day_idx - now_idx
-		if (dt <= 0) {
-			dt = 7 + dt
-		}
-		return now.add(dt, "days")
-	}
-
-	regexmatch = str.match(/^previous \b(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i)
-	if (regexmatch) {
-		const day_idx = weekdays[regexmatch[1].toLowerCase()]
-		let dt = day_idx - now_idx
-		if (dt >= 0) {
-			dt = dt - 7
-		}
-		return now.add(dt, "days")
-	}
-
-	// check for "+- x <unit>"
-	regexmatch = str.match(/^([+-])(\d+)([dwmy])?/i)
-	if (regexmatch) {
-		let unit = regexmatch[3]
-		// make sure we use proper characters for day (d), week (w), month (M) and year (y)
-		if (!unit) {unit = "d"}
-		if (unit == "m") {unit = "M"} else {unit = unit.toLowerCase()}
-
-		if (regexmatch[1] == "+") {return reference_date.add(regexmatch[2], unit)}
-		if (regexmatch[1] == "-") {return reference_date.subtract(regexmatch[2], unit)}
-	}
-}
 
 class SettingTab extends obsidian.PluginSettingTab {
 	constructor(app, plugin) {
@@ -306,6 +152,8 @@ class SettingTab extends obsidian.PluginSettingTab {
 		 control: { type: 'number', key: 'viewUpdateInterval', placeholder: 'Enter task view limit', min: 0} },
 		{name: 'Require "control-click" to toggle checkboxes', desc: 'If true, checkboxes in the timeline can only be toggled if the "control" button is pressed.',
 		 control: { type: 'toggle', key: 'requireControlClick'} },
+		{name: 'Show query-option suggestions in input-fields', desc: 'If true, a popup is shown in the task-query input fields that shows available query-options.',
+		 control: { type: 'toggle', key: 'showEmptyQuerySuggestions'} },
 	]},
 
 
@@ -348,7 +196,7 @@ class SettingTab extends obsidian.PluginSettingTab {
 						search.setPlaceholder('Daily Note Folder')
 						search.setValue(this.plugin.settings.dailyNotePath)
 
-						new DailyNoteFolderSuggest(this.plugin, search.inputEl);
+						new SuggestDailyNoteFolder(this.plugin, search.inputEl);
 						})
 				}},
 				{name: 'Daily Note Date Format:', desc: 'The moment.js date-format used for the daily-note filenames.',
@@ -377,11 +225,11 @@ class SettingTab extends obsidian.PluginSettingTab {
 					})
 				.addSearch((search) => {
 					search.setPlaceholder('Query')
-					new EmptyQuerySuggest(this.plugin, search.inputEl)
-					new StatusSuggest(this.plugin, search.inputEl)
-					new TagSuggest(this.plugin, search.inputEl)
-					new QueryFolderSuggest(this.plugin, search.inputEl)
-					new DateSuggest(this.plugin, search.inputEl)
+					new SuggestEmptyQuery(this.plugin, search.inputEl)
+					new SuggestTaskStatus(this.plugin, search.inputEl)
+					new SuggestTag(this.plugin, search.inputEl)
+					new SuggestQueryFolder(this.plugin, search.inputEl)
+					new SuggestDate(this.plugin, search.inputEl)
 
 					this.plugin.settings.queryInputQuery = search
 				})
@@ -440,11 +288,11 @@ class SettingTab extends obsidian.PluginSettingTab {
 							if (leaf) {	leaf.rebuildView() }
 						})
 
-						new EmptyQuerySuggest(this.plugin, search.inputEl)
-						new StatusSuggest(this.plugin, search.inputEl)
-						new TagSuggest(this.plugin, search.inputEl)
-						new QueryFolderSuggest(this.plugin, search.inputEl)
-						new DateSuggest(this.plugin, search.inputEl)
+						new SuggestEmptyQuery(this.plugin, search.inputEl)
+						new SuggestTaskStatus(this.plugin, search.inputEl)
+						new SuggestTag(this.plugin, search.inputEl)
+						new SuggestQueryFolder(this.plugin, search.inputEl)
+						new SuggestDate(this.plugin, search.inputEl)
 
 					})
 
@@ -482,7 +330,7 @@ class SettingTab extends obsidian.PluginSettingTab {
 				}
 
 				search.inputEl.addEventListener('keypress', getOnKeypress(this.plugin))
-				new SettingsFolderSuggest(this.plugin, search.inputEl);
+				new SuggestSettingsFolder(this.plugin, search.inputEl);
 				})
 		}},
 			{
@@ -528,7 +376,7 @@ class SettingTab extends obsidian.PluginSettingTab {
 			.addSearch((search) => {
 				this.plugin.settings.tag_icons_tag_input = search.inputEl
 				search.setPlaceholder('Tag')
-				new SettingsTagSuggest(this.plugin, search.inputEl);
+				new SuggestSettingsTag(this.plugin, search.inputEl);
 				this.plugin.settings.tag_icon_query = search
 				})
 			.addColorPicker((e)=>{
@@ -558,7 +406,7 @@ class SettingTab extends obsidian.PluginSettingTab {
 				}
 
 				search.inputEl.addEventListener('keypress', getOnKeypress(this.plugin))
-				new LucideIconSuggest(this.plugin, search.inputEl);
+				new SuggestLucideIcon(this.plugin, search.inputEl);
 				})
 			.addButton((btn) => {
 				btn.setButtonText("add")
@@ -853,7 +701,7 @@ class TaskEditModal extends obsidian.Modal {
 
 	.addText((text) => {
 		this.dateInputEl = text.inputEl
-		new EditTaskDateSuggest(this.plugin, text.inputEl, this.task.init_date)
+		new SuggestEditTaskDate(this.plugin, text.inputEl, this.task.init_date)
 		text.setPlaceholder("Start date/offset");
 		text.inputEl.className = "task_finder_date_edit_input"
 		text.inputEl.addEventListener('input', (event) => {
@@ -902,7 +750,7 @@ class TaskEditModal extends obsidian.Modal {
 
 	.addText((text) => {
 		this.startTimeInputEl = text.inputEl
-		new EditTaskTimeSuggest(this.plugin, text.inputEl, this.task.start_date?this.task.start_date.format("HH:mm"):null)
+		new SuggestEditTaskTime(this.plugin, text.inputEl, this.task.start_date?this.task.start_date.format("HH:mm"):null)
 
 		text.inputEl.className = "task_finder_time_edit_input"
 		text.setValue(task.start_date?.format('HH:mm'))
@@ -995,7 +843,7 @@ class TaskEditModal extends obsidian.Modal {
 		// use start-date as offset-anchor if no end date is set
 		const anchor_date = this.task.date_range_end?this.task.date_range_end:this.task.date
 
-		new EditTaskDateSuggest(this.plugin, text.inputEl, anchor_date)
+		new SuggestEditTaskDate(this.plugin, text.inputEl, anchor_date)
 		text.setPlaceholder("End date/offset");
 		text.inputEl.className = "task_finder_date_edit_input"
 		text.inputEl.addEventListener('input', (event) => {
@@ -1054,7 +902,7 @@ class TaskEditModal extends obsidian.Modal {
 
 	.addText((text) => {
 		this.endTimeInputEl = text.inputEl
-		new EditTaskTimeSuggest(this.plugin, text.inputEl, this.task.end_date?this.task.end_date.format("HH:mm"):null)
+		new SuggestEditTaskTime(this.plugin, text.inputEl, this.task.end_date?this.task.end_date.format("HH:mm"):null)
 
 		text.inputEl.className = "task_finder_time_edit_input"
 		text.setValue(task.end_date?.format('HH:mm'))
@@ -1385,12 +1233,16 @@ class TaskSuggester extends obsidian.SuggestModal {
 
 		this.inputEl.placeholder = "@: date  |  +-: range  |  #: tags  |  ?: status  |  $: path"
 		// attach auto-completer
-		new EmptyQuerySuggest(this.plugin, this.inputEl)
-		new StatusSuggest(this.plugin, this.inputEl)
-		new TagSuggest(this.plugin, this.inputEl)
-		new QueryFolderSuggest(this.plugin, this.inputEl)
-		new DateSuggest(this.plugin, this.inputEl)
+		if (this.plugin.settings.showEmptyQuerySuggestions) {
+			new SuggestEmptyQuery(this.plugin, this.inputEl)
+		}
 
+		new SuggestTaskStatus(this.plugin, this.inputEl)
+		new SuggestTag(this.plugin, this.inputEl)
+		new SuggestQueryFolder(this.plugin, this.inputEl)
+		new SuggestDate(this.plugin, this.inputEl)
+
+		this.modalEl.classList.add("taskfinder")
 		this.modalEl.createEl("div", {cls:"taskfinder_month_header_background"})
 
 }
@@ -1534,6 +1386,9 @@ class TaskSuggester extends obsidian.SuggestModal {
 		this.inputEl.setSelectionRange(0,this.inputEl.defaultValue.length)
 		// trigger query
 		this.onInput()
+		window.requestAnimationFrame(() => {this.inputEl.focus()})
+
+
     }
 
   onInput () { this.debounceonInput();}
@@ -1864,6 +1719,7 @@ class TaskSuggester extends obsidian.SuggestModal {
 	if (grouped.length == 0) {
 		grouped.push([today, []])
 	}
+
 	return grouped
 
 
@@ -2991,6 +2847,8 @@ class TaskSuggester extends obsidian.SuggestModal {
 	}
 
   getStickyHeader(el, date=null, datefmt="MMMM YYYY", nonelabel="Unscheduled", cls="taskfinder_month_header") {
+	el.className = "task_finder_suggestion_item_container"
+
 	const grplabel = date?`${date.format(datefmt)}`:nonelabel
 	const grpheaderid = `taskfinder_header_${grplabel}_${this.uuid}`
 	const grpcontainerid = `taskfinder_container_${grplabel}_${this.uuid}`
@@ -3002,6 +2860,9 @@ class TaskSuggester extends obsidian.SuggestModal {
 		grpcontainerEl = el.createEl("div", {attr:{id:grpcontainerid}})
 	} else {
 		grpcontainerEl = document.getElementById(grpcontainerid)
+		// TODO the suggester always creates an explicit div
+		// we need to remove it in case we re-use an already existing container
+		el.remove()
 	}
 	return [grpheaderEl, grpcontainerEl]
 
@@ -3030,15 +2891,9 @@ class TaskSuggester extends obsidian.SuggestModal {
   }
 
   // Renders each suggestion item.
-	renderSuggestion(
-			matches,
-			el,
-			options={}
-		) {
-
+	renderSuggestion(matches, el, options={}) {
 		const compact = options["compact"]
 		const render_dummy_today = options["render_dummy_today"]
-
 		let [grp, grp_matches] = matches
 		// check grouping behavior and assign headers accordingly
 		let day = (grp==null)?null:moment(grp)
@@ -3386,7 +3241,7 @@ class TaskFinderView extends obsidian.ItemView {
 			el.empty();
 
 			for (const sug of suggestions){
-				suggester.renderSuggestion(sug, el)
+				suggester.renderSuggestion(sug, el.createEl("div", {cls:"suggestion-item"}))
 			}
 			if (this.plugin.settings.showTimeline) {
 				this.suggester.createTimeline(suggestions, this.slimViewEl, el)
@@ -3433,11 +3288,13 @@ class TaskFinderView extends obsidian.ItemView {
 
 		this.inputEl.placeholder = ""
 		// attach auto-completer
-		new EmptyQuerySuggest(this.plugin, this.inputEl)
-		new StatusSuggest(this.plugin, this.inputEl)
-		new TagSuggest(this.plugin, this.inputEl)
-		new QueryFolderSuggest(this.plugin, this.inputEl)
-		new DateSuggest(this.plugin, this.inputEl)
+		if (this.plugin.settings.showEmptyQuerySuggestions) {
+			new SuggestEmptyQuery(this.plugin, this.inputEl)
+		}
+		new SuggestTaskStatus(this.plugin, this.inputEl)
+		new SuggestTag(this.plugin, this.inputEl)
+		new SuggestQueryFolder(this.plugin, this.inputEl)
+		new SuggestDate(this.plugin, this.inputEl)
 
 
 		this.suggestionContainerEl = this.fullViewEl.createEl("div", {attr:{id:"taskfinder_view_container"}});
@@ -3514,6 +3371,7 @@ class TaskFinder extends obsidian.Plugin {
 			//IIFE pattern to allow async call here
 			(async () => {
 				new TaskSuggester(this).open();
+
 				})();
 		}})
 
@@ -3611,7 +3469,7 @@ class TaskFinder extends obsidian.Plugin {
 						const suggestions = ts.getSuggestions(query)
 
 						for (const sug of suggestions){
-							ts.renderSuggestion(sug, container, {
+							ts.renderSuggestion(sug, container.createEl("div", {cls:"suggestion-item"}), {
 								compact:["inline", "compact"].includes(options.style),
 								always_show_subtasks:["visible", "true"].includes(options.subtasks),
 								render_dummy_today:["visible", "true"].includes(options.today),
@@ -3841,7 +3699,6 @@ class TaskFinder extends obsidian.Plugin {
 		const prefix_offset = (task.task_prefix?task.task_prefix.length:0)
 		const parent_tab_match = task_line.slice(prefix_offset).match(/^\t+/)
 		let parent_indent_level = (parent_tab_match?parent_tab_match[0].length:0) + 1
-		if (parent_indent_level > 1) {console.log(task_line)}
 
 		let curr_task_at_level = {parent_indent_level:task}
 		for (let [lidx, add_line] of additional_lines.entries()) {
@@ -4101,9 +3958,165 @@ class TaskFinder extends obsidian.Plugin {
 
 module.exports = TaskFinder;
 
+
+function sortByTime(a, b) {
+	const adate = (a.start_date?a.start_date:(a.date?.endOf("day")))
+	const bdate = (b.start_date?b.start_date:(b.date?.endOf("day")))
+
+    if (!moment.isMoment(adate)) {
+		if (a.priority || b.priority) {
+			return PRIORITY_RANKING.indexOf(a.priority) - PRIORITY_RANKING.indexOf(b.priority)
+		} else {
+			return 1;
+		}
+    }
+    if (!moment.isMoment(bdate)) {
+		if (a.priority || b.priority) {
+			return PRIORITY_RANKING.indexOf(a.priority) - PRIORITY_RANKING.indexOf(b.priority)
+		} else {
+			return -1;
+		}
+    }
+
+	if (adate.isSame(bdate)) {
+		// sort same-day tasks by priority (if available)
+		if (a.priority || b.priority) {
+			return PRIORITY_RANKING.indexOf(a.priority) - PRIORITY_RANKING.indexOf(b.priority)
+		} else {
+		// sort non-prioritized same-day tasks aphabetically
+		// TODO chooose same-day non-priority sorting in settings?
+			return a.text?.localeCompare(b.text)
+		}
+	} else {
+		return adate - bdate
+	}
+}
+
+function compareTags(tag1, tag2) {
+	// todo find better way to compare tags such that sub-tasks are properly considered!
+	return  tag1.startsWith(tag2) && tag1.split("/")[0] == tag2.split("/")[0]
+}
+
+
+function naturalDateParser(str, reference_date=null) {
+	let now = moment();
+	// set reference date for offsets
+	if (reference_date == null) {
+		reference_date = now
+	} else {
+		reference_date = reference_date.clone()
+	}
+
+	let regexmatch;
+	str = str.toLowerCase().trim()
+
+	// check for today / tomorrow / yesterday
+	if (str == "today") {
+		return now
+	}
+	if (str == "tomorrow") {
+		return now.add(1, "day")
+	}
+	if (str == "yesterday") {
+		return now.subtract(1, "day")
+	}
+
+	// check for day in this month / day+month in this year / full date
+	regexmatch = str.match(/^(\d{1,2})(\d{2})?(\d{4})?$/)
+	if (regexmatch) {
+		if (regexmatch[3]) {return moment(str, "DDMMYYYY")}
+		if (regexmatch[2]) {
+			const usemonth = Number(regexmatch[2])-1
+			let useyear
+			if (now.month() - 1 < usemonth) {
+				useyear = now.year()
+			} else {
+				useyear = now.year() + 1
+			}
+			return now.date(regexmatch[1]).month(usemonth).year(useyear)
+			}
+		if (regexmatch[1]) {return now.date(regexmatch[1])}
+	}
+
+	const months = {
+		"january":0, "jan":0,
+		"february":1, "feb":1,
+		"march":2, "mar":2,
+		"april":3, "apr":3,
+		"may":4, "may":4,
+		"june":5, "jun":5,
+		"july":6, "jul":6,
+		"august":7, "aug":7,
+		"september":8, "sep":8,
+		"october":9, "oct":9,
+		"november":10, "nov":10,
+		"december":11, "dec":11
+	}
+
+	regexmatch = str.match(/^(\d{1,2})\s?\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|january|february|march|april|may|june|july|august|september|october|november|december)\s?(\d{4})?\b$/i)
+	if (regexmatch) {
+		if (regexmatch[3]) {return moment([Number(regexmatch[3]), months[regexmatch[2].toLowerCase()], Number(regexmatch[1])])}
+		if (regexmatch[2]) {return now.date(regexmatch[1]).month(months[regexmatch[2].toLowerCase()])}
+	}
+
+	// check for "in x <unit>" and "x <unit> ago"
+	regexmatch = str.match(/^in (\d+) \b(day|week|month|year)s?\b/i)
+	if (regexmatch) {
+		return now.add(regexmatch[1], regexmatch[2])
+	}
+	regexmatch = str.match(/^(\d+) \b(day|week|month|year)s? ago\b/i)
+	if (regexmatch) {
+		return now.subtract(regexmatch[1], regexmatch[2])
+	}
+
+	// check for "next/previous weekday"
+	const weekdays = {
+		"monday":0, "mon":0,
+		"tuesday":1, "tue":1,
+		"wednesday":2, "wed":2,
+		"thursday":3, "thu":3,
+		"friday":4, "fri":4,
+		"saturday":5, "sat":5,
+		"sunday":6, "sun":6
+	}
+
+	const now_idx = now.weekday()
+	regexmatch = str.match(/^next \b(monday|mon|tuesday|tue|wednesday|wed|thursday|thu|friday|fri|saturday|sat|sunday|sun)\b/i)
+	if (regexmatch) {
+		const day_idx = weekdays[regexmatch[1].toLowerCase()]
+		let dt = day_idx - now_idx
+		if (dt <= 0) {
+			dt = 7 + dt
+		}
+		return now.add(dt, "days")
+	}
+
+	regexmatch = str.match(/^previous \b(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i)
+	if (regexmatch) {
+		const day_idx = weekdays[regexmatch[1].toLowerCase()]
+		let dt = day_idx - now_idx
+		if (dt >= 0) {
+			dt = dt - 7
+		}
+		return now.add(dt, "days")
+	}
+
+	// check for "+- x <unit>"
+	regexmatch = str.match(/^([+-])(\d+)([dwmy])?/i)
+	if (regexmatch) {
+		let unit = regexmatch[3]
+		// make sure we use proper characters for day (d), week (w), month (M) and year (y)
+		if (!unit) {unit = "d"}
+		if (unit == "m") {unit = "M"} else {unit = unit.toLowerCase()}
+
+		if (regexmatch[1] == "+") {return reference_date.add(regexmatch[2], unit)}
+		if (regexmatch[1] == "-") {return reference_date.subtract(regexmatch[2], unit)}
+	}
+}
+
 // ----------------- Suggesters for input-autocompletion
 
-class FolderSuggest extends obsidian.AbstractInputSuggest {
+class SuggestFolder extends obsidian.AbstractInputSuggest {
 	constructor(plugin, inputEl) {
 	super(plugin.app, inputEl)
 	this.plugin = plugin
@@ -4136,136 +4149,8 @@ class FolderSuggest extends obsidian.AbstractInputSuggest {
 	}
 }
 
-class QueryFolderSuggest extends FolderSuggest {
-	constructor(plugin, inputEl) {
-	super(plugin, inputEl)
-	}
 
-	getSuggestions(query) {
-		this.content = this.plugin.allFolders
-
-		const words = query.split(" ")
-		let word = words.at(-1)
-	if (word){
-		word = word.startsWith("$")?word.slice(1):word
-		word = word.startsWith("~$")?word.slice(2):word
-		return super.getSuggestions(word)
-	}
-	}
-
-	renderSuggestion(content, el) {
-		el.setText(content)
-	}
-
-	async selectSuggestion(content, evt) {
-		let query = this.inputEl.value
-		const words = query.split(" ")
-		const word = words.at(-1)
-		if (word && (word.startsWith("$") | word.startsWith("~$"))) {
-			this.inputEl.value = words.slice(0, -1).join(" ") + ` $${content} `
-			this.inputEl.dispatchEvent(new Event('input', { 'bubbles': true }));
-		}
-		this.close()
-	}
-}
-
-class SettingsFolderSuggest extends FolderSuggest {
-	async selectSuggestion(content, evt) {
-		//this.inputEl.value = content
-		this.plugin.settings.excludedFolders.push(content)
-		await this.plugin.saveSettings();
-		this.plugin.settingTab.update();
-		this.close()
-	}
-}
-
-class DailyNoteFolderSuggest extends FolderSuggest {
-	async selectSuggestion(content, evt) {
-		this.inputEl.value = content
-		this.plugin.settings.dailyNotePath = content
-		await this.plugin.saveSettings();
-		this.plugin.settingTab.update();
-		this.close()
-	}
-}
-
-class StatusSuggest extends obsidian.AbstractInputSuggest {
-	constructor(plugin, inputEl) {
-	super(plugin.app, inputEl)
-	this.plugin = plugin
-	this.inputEl = inputEl
-	}
-
-	getSuggestions(query) {
-		const words = query.split(" ")
-		if (words && (words.at(-1).startsWith("?") | words.at(-1).startsWith("~?"))) { return this.plugin.allStatuses } else { this.close() }
-	}
-
-	renderSuggestion(content, el) {
-		const c = el.createEl('input',
-			{cls:'task-list-item-checkbox',
-			 type: 'checkbox',
-			 attr: {checked:true, 'data-task':content}});
-		if (content == " ") {c.checked = false}
-	}
-
-	async selectSuggestion(content, evt) {
-		this.inputEl.value += (content==" ")?"~":content;
-		this.inputEl.dispatchEvent(new Event('input', { 'bubbles': true }));
-		}
-}
-
-class LucideIconSuggest extends obsidian.AbstractInputSuggest {
-	constructor(plugin, inputEl) {
-	super(plugin.app, inputEl)
-	this.plugin = plugin
-	this.inputEl = inputEl
-	this.content = obsidian.getIconIds()
-	}
-
-	getSuggestions(query) {
-		return this.content.filter((i) => i.includes(query))
-	}
-
-	renderSuggestion(content, el) {
-		const i = el.createEl('div', {cls:"task_finder_tag_icon"});
-		i.style.color = this.plugin.settings.iconColorPicker.getValue()
-
-		obsidian.setIcon(i, content)
-	}
-
-	async selectSuggestion(content, evt) {
-		this.inputEl.value = content
-		this.close()
-		}
-}
-
-class SettingsTagSuggest extends obsidian.AbstractInputSuggest {
-	constructor(plugin, inputEl) {
-	super(plugin.app, inputEl)
-	this.plugin = plugin
-	this.inputEl = inputEl
-
-	this.content = Object.keys(plugin.app.metadataCache.getTags())
-	}
-
-	getSuggestions(query) {
-		return this.content.filter((t)=>t.toLowerCase().includes(query))
-	}
-
-	renderSuggestion(content, el) {
-		el.createEl('a', {cls:'tag colored-tag-task', text:content, attr:{href:content}});
-	}
-
-	async selectSuggestion(content, evt) {
-		this.plugin.settings.tag_for_icon = content
-		this.inputEl.value = content
-		this.inputEl.dispatchEvent(new Event('input', { 'bubbles': true }));
-		this.close()
-	}
-}
-
-class TagSuggest extends obsidian.AbstractInputSuggest {
+class SuggestTag extends obsidian.AbstractInputSuggest {
 	constructor(plugin, inputEl) {
 	super(plugin.app, inputEl)
 	this.plugin = plugin
@@ -4302,7 +4187,7 @@ class TagSuggest extends obsidian.AbstractInputSuggest {
 }
 
 // TODO make the date-suggester more versatile
-class DateSuggest extends obsidian.AbstractInputSuggest {
+class SuggestDate extends obsidian.AbstractInputSuggest {
 	constructor(plugin, inputEl, reference_date=null) {
 		super(plugin.app, inputEl)
 		this.plugin = plugin
@@ -4337,7 +4222,136 @@ class DateSuggest extends obsidian.AbstractInputSuggest {
 	}
 }
 
-class EditTaskDateSuggest extends DateSuggest {
+class SuggestQueryFolder extends SuggestFolder {
+	constructor(plugin, inputEl) {
+	super(plugin, inputEl)
+	}
+
+	getSuggestions(query) {
+		this.content = this.plugin.allFolders
+
+		const words = query.split(" ")
+		let word = words.at(-1)
+	if (word){
+		word = word.startsWith("$")?word.slice(1):word
+		word = word.startsWith("~$")?word.slice(2):word
+		return super.getSuggestions(word)
+	}
+	}
+
+	renderSuggestion(content, el) {
+		el.setText(content)
+	}
+
+	async selectSuggestion(content, evt) {
+		let query = this.inputEl.value
+		const words = query.split(" ")
+		const word = words.at(-1)
+		if (word && (word.startsWith("$") | word.startsWith("~$"))) {
+			this.inputEl.value = words.slice(0, -1).join(" ") + ` $${content} `
+			this.inputEl.dispatchEvent(new Event('input', { 'bubbles': true }));
+		}
+		this.close()
+	}
+}
+
+class SuggestDailyNoteFolder extends SuggestFolder {
+	async selectSuggestion(content, evt) {
+		this.inputEl.value = content
+		this.plugin.settings.dailyNotePath = content
+		await this.plugin.saveSettings();
+		this.plugin.settingTab.update();
+		this.close()
+	}
+}
+
+class SuggestTaskStatus extends obsidian.AbstractInputSuggest {
+	constructor(plugin, inputEl) {
+	super(plugin.app, inputEl)
+	this.plugin = plugin
+	this.inputEl = inputEl
+	}
+
+	getSuggestions(query) {
+		const words = query.split(" ")
+		if (words && (words.at(-1).startsWith("?") | words.at(-1).startsWith("~?"))) { return this.plugin.allStatuses } else { this.close() }
+	}
+
+	renderSuggestion(content, el) {
+		const c = el.createEl('input',
+			{cls:'task-list-item-checkbox',
+			 type: 'checkbox',
+			 attr: {checked:true, 'data-task':content}});
+		if (content == " ") {c.checked = false}
+	}
+
+	async selectSuggestion(content, evt) {
+		this.inputEl.value += (content==" ")?"~":content;
+		this.inputEl.dispatchEvent(new Event('input', { 'bubbles': true }));
+		}
+}
+
+class SuggestLucideIcon extends obsidian.AbstractInputSuggest {
+	constructor(plugin, inputEl) {
+	super(plugin.app, inputEl)
+	this.plugin = plugin
+	this.inputEl = inputEl
+	this.content = obsidian.getIconIds()
+	}
+
+	getSuggestions(query) {
+		return this.content.filter((i) => i.includes(query))
+	}
+
+	renderSuggestion(content, el) {
+		const i = el.createEl('div', {cls:"task_finder_tag_icon"});
+		i.style.color = this.plugin.settings.iconColorPicker.getValue()
+
+		obsidian.setIcon(i, content)
+	}
+
+	async selectSuggestion(content, evt) {
+		this.inputEl.value = content
+		this.close()
+		}
+}
+
+class SuggestSettingsFolder extends SuggestFolder {
+	async selectSuggestion(content, evt) {
+		//this.inputEl.value = content
+		this.plugin.settings.excludedFolders.push(content)
+		await this.plugin.saveSettings();
+		this.plugin.settingTab.update();
+		this.close()
+	}
+}
+
+class SuggestSettingsTag extends obsidian.AbstractInputSuggest {
+	constructor(plugin, inputEl) {
+	super(plugin.app, inputEl)
+	this.plugin = plugin
+	this.inputEl = inputEl
+
+	this.content = Object.keys(plugin.app.metadataCache.getTags())
+	}
+
+	getSuggestions(query) {
+		return this.content.filter((t)=>t.toLowerCase().includes(query))
+	}
+
+	renderSuggestion(content, el) {
+		el.createEl('a', {cls:'tag colored-tag-task', text:content, attr:{href:content}});
+	}
+
+	async selectSuggestion(content, evt) {
+		this.plugin.settings.tag_for_icon = content
+		this.inputEl.value = content
+		this.inputEl.dispatchEvent(new Event('input', { 'bubbles': true }));
+		this.close()
+	}
+}
+
+class SuggestEditTaskDate extends SuggestDate {
 	getSuggestions(query) {
 		if (query != "") {
 			return [query]
@@ -4372,7 +4386,7 @@ class EditTaskDateSuggest extends DateSuggest {
 
 }
 
-class EditTaskTimeSuggest extends obsidian.AbstractInputSuggest {
+class SuggestEditTaskTime extends obsidian.AbstractInputSuggest {
 	constructor(plugin, inputEl, default_val) {
 		super(plugin.app, inputEl)
 		this.inputEl = inputEl
@@ -4402,7 +4416,7 @@ class EditTaskTimeSuggest extends obsidian.AbstractInputSuggest {
 		}
 }
 
-class EmptyQuerySuggest extends obsidian.AbstractInputSuggest {
+class SuggestEmptyQuery extends obsidian.AbstractInputSuggest {
 	constructor(plugin, inputEl) {
 		super(plugin.app, inputEl)
 		this.inputEl = inputEl

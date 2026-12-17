@@ -71,6 +71,7 @@
 	border-top-left-radius:10px;
 	border-top-right-radius:10px;
 	margin-bottom:5px;
+	margin-right:5px;
 	}
 
 
@@ -135,9 +136,27 @@
 }
 
 
+.prompt.taskfinder {
+	background: var(--background-secondary)
+}
+.prompt.taskfinder .prompt-results {
+	padding-right:5px
+}
+
+.task_finder_suggestion_item_container {
+	background: var(--background-primary);
+	margin-bottom:10px;
+	border-bottom-left-radius:15px;
+	border-bottom-right-radius:15px;
+
+}
 
 .task_finder.suggestion-item {
 	background: var(--background-primary);
+	margin-right:0px;
+	margin-bottom:0px;
+	border-radius:0px;
+
 }
 .task_finder.suggestion-item.compact {
 	padding:0px
@@ -307,11 +326,6 @@
 	display:none;
 }
 
-div[id^='taskfinder_container_'], div[id*='taskfinder_container_']{
-	background:var(--background-primary);
-	border-radius:10px;
-}
-
 .taskfinder_month_header
  {
     position:sticky;
@@ -321,17 +335,23 @@ div[id^='taskfinder_container_'], div[id*='taskfinder_container_']{
 	z-index:1000;
 	font-size:var(--font-ui-medium);
 	font-weight:var(--font-bold);
-	width:calc(100% - 20px); /*to avoid covering the "edit block button" in editing mode*/
+	border-top-left-radius:10px;
+	border-top-right-radius:10px;
+	width:100%;
 	}
+
+/* avoid covering the "edit block button" in editing mode with the sticky header*/
+.cm-lang-taskfinder .embed-actions {
+	z-index:9999;
+}
 
 .taskfinder_month_header_background{
 	z-index:1001;
-	height:30px;
-	width:110%;
-	top:50px;
-	left:-5%;
+	height:28px;
+	width:calc(100% - 10px);
+	top:35px;
 	position:absolute;
-	background:var(--background-primary);
+	background:var(--background-secondary);
 	border-top:1px solid var(--background-modifier-border);
 }
 
@@ -464,6 +484,7 @@ div[id^='taskfinder_container_'], div[id*='taskfinder_container_']{
 
 .task_finder_query_dropdown{
 	flex:0;
+	margin-left:10px
 }
 
 .is-mobile .task_finder_query_dropdown{
