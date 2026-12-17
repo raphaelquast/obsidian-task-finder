@@ -237,7 +237,7 @@ class SettingTab extends obsidian.PluginSettingTab {
 					btn.setButtonText("add")
 					btn.onClick(async () => {
 						this.plugin.settings.queryDropdownOptions.push([this.plugin.settings.queryInputName.getValue(), this.plugin.settings.queryInputQuery.getValue()])
-						await this.plugin.saveData(this.plugin.settings);
+						await this.plugin.saveSettings();
 						this.update();
 					})
 				})
@@ -250,12 +250,12 @@ class SettingTab extends obsidian.PluginSettingTab {
 				let options = this.plugin.settings.queryDropdownOptions;
 				let [moved] = options.splice(oldIndex, 1);
 				options.splice(newIndex, 0, moved);
-				await this.plugin.saveData(this.plugin.settings);
+				await this.plugin.saveSettings();
 				this.update();
 			},
 			onDelete: async (idx) => {
 				this.plugin.settings.queryDropdownOptions.splice(idx, 1);
-				await this.plugin.saveData(this.plugin.settings);
+				await this.plugin.saveSettings();
 				this.update();
 			},
 			items: this.plugin.settings.queryDropdownOptions.map((f, idx) => ({
@@ -271,7 +271,7 @@ class SettingTab extends obsidian.PluginSettingTab {
 						search.setValue(f[0])
 						search.onChange( async (value) => {
 							this.plugin.settings.queryDropdownOptions[idx][0] = value
-							await this.plugin.saveData(this.plugin.settings);
+							await this.plugin.saveSettings();
 							const leaf = this.plugin.getActiveView()
 							if (leaf) {	await leaf.rebuildView() }
 
@@ -283,7 +283,7 @@ class SettingTab extends obsidian.PluginSettingTab {
 						search.setValue(f[1])
 						search.onChange( async (value) => {
 							this.plugin.settings.queryDropdownOptions[idx][1] = value
-							await this.plugin.saveData(this.plugin.settings);
+							await this.plugin.saveSettings();
 							const leaf = this.plugin.getActiveView()
 							if (leaf) {	leaf.rebuildView() }
 						})
@@ -345,12 +345,12 @@ class SettingTab extends obsidian.PluginSettingTab {
 					let folders = this.plugin.settings.excludedFolders;
 					let [moved] = folders.splice(oldIndex, 1);
 					folders.splice(newIndex, 0, moved);
-					await this.plugin.saveData(this.plugin.settings);
+					await this.plugin.saveSettings();
 					this.update();
 				},
 				onDelete: async (idx) => {
 					this.plugin.settings.excludedFolders.splice(idx, 1);
-					await this.plugin.saveData(this.plugin.settings);
+					await this.plugin.saveSettings();
 					this.update();
 				},
 				items: this.plugin.settings.excludedFolders.map((f) => ({
@@ -428,12 +428,12 @@ class SettingTab extends obsidian.PluginSettingTab {
 			let icons = this.plugin.settings.tagIcons;
 			let [moved] = icons.splice(oldIndex, 1);
 			icons.splice(newIndex, 0, moved);
-			await this.plugin.saveData(this.plugin.settings);
+			await this.plugin.saveSettings();
 			this.update();
 		},
 		onDelete: async (idx) => {
 			this.plugin.settings.tagIcons.splice(idx, 1);
-			await this.plugin.saveData(this.plugin.settings);
+			await this.plugin.saveSettings();
 			this.update();
 		},
 		items: this.plugin.settings.tagIcons.map((f) => ({
@@ -3563,13 +3563,13 @@ class TaskFinder extends obsidian.Plugin {
 	}
 
 	async saveSettings() {
-		await this.saveData(this.settings);
+		this.saveData(this.settings);
 	}
 
 	async saveData(data) {
 		// refresh cache whenever new settings are written
 		// (override saveData to implement it also for builtin settings types)
-		await super.saveData(data)
+		await super.saveData(data).then(this.reload())
 	}
 
 	async getTasks(checked=null) {
@@ -3970,6 +3970,12 @@ class TaskFinder extends obsidian.Plugin {
 		this.allFolders = [... new Set(allFolders)].sort()
 		this.allStatuses = [... new Set(allStatuses)].sort()
 
+	}
+
+	async reload() {
+		this.refreshTaskCache().then(
+		this.app.vault.trigger("TaskFinder_rerender")
+		)
 	}
 
 	async refreshTaskCache() {
