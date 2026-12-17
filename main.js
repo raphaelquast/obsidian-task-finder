@@ -198,340 +198,6 @@ function naturalDateParser(str, reference_date=null) {
 	}
 }
 
-class FolderSuggest extends obsidian.AbstractInputSuggest {
-	constructor(plugin, inputEl) {
-	super(plugin.app, inputEl)
-	this.plugin = plugin
-	this.inputEl = inputEl
-	this.content = plugin.app.vault.getAllFolders().map((t)=>t.path)
-	}
-
-	getSuggestions(query) {
-		const lowerCaseQuery = query.toLowerCase()
-		// filter files in excludedFolders (or sub-directories thereof)
-
-		// find regex patterns and "normal paths"
-		let excludedFolders = Object.groupBy(this.plugin.settings.excludedFolders, (f)=> f.startsWith("regex:"))
-		if (excludedFolders[true]) {
-			excludedFolders[true] = excludedFolders[true].map((ef) => new RegExp(ef.replace("regex:", "").trimStart()))
-		}
-
-		let watched_folders = this.content;
-		if (excludedFolders[false]) { watched_folders = watched_folders.filter((f) => !excludedFolders[false].some((ef)=> f.startsWith(ef))) }
-		if (excludedFolders[true]) { watched_folders = watched_folders.filter((f) => !excludedFolders[true].some((r) => f.match(r))) }
-
-		return watched_folders.filter((f)=>f.includes(lowerCaseQuery))
-	}
-
-	renderSuggestion(content, el) {
-		el.setText(content)
-	}
-
-	async selectSuggestion(content, evt) {
-	}
-}
-
-class QueryFolderSuggest extends FolderSuggest {
-	constructor(plugin, inputEl) {
-	super(plugin, inputEl)
-	}
-
-	getSuggestions(query) {
-		this.content = this.plugin.allFolders
-
-		const words = query.split(" ")
-		let word = words.at(-1)
-	if (word){
-		word = word.startsWith("$")?word.slice(1):word
-		word = word.startsWith("~$")?word.slice(2):word
-		return super.getSuggestions(word)
-	}
-	}
-
-	renderSuggestion(content, el) {
-		el.setText(content)
-	}
-
-	async selectSuggestion(content, evt) {
-		let query = this.inputEl.value
-		const words = query.split(" ")
-		const word = words.at(-1)
-		if (word && (word.startsWith("$") | word.startsWith("~$"))) {
-			this.inputEl.value = words.slice(0, -1).join(" ") + ` $${content} `
-			this.inputEl.dispatchEvent(new Event('input', { 'bubbles': true }));
-		}
-		this.close()
-	}
-}
-
-class SettingsFolderSuggest extends FolderSuggest {
-	async selectSuggestion(content, evt) {
-		//this.inputEl.value = content
-		this.plugin.settings.excludedFolders.push(content)
-		await this.plugin.saveSettings();
-		this.plugin.settingTab.update();
-		this.close()
-	}
-}
-
-class DailyNoteFolderSuggest extends FolderSuggest {
-	async selectSuggestion(content, evt) {
-		this.inputEl.value = content
-		this.plugin.settings.dailyNotePath = content
-		await this.plugin.saveSettings();
-		this.plugin.settingTab.update();
-		this.close()
-	}
-}
-
-class StatusSuggest extends obsidian.AbstractInputSuggest {
-	constructor(plugin, inputEl) {
-	super(plugin.app, inputEl)
-	this.plugin = plugin
-	this.inputEl = inputEl
-	}
-
-	getSuggestions(query) {
-		const words = query.split(" ")
-		if (words && (words.at(-1).startsWith("?") | words.at(-1).startsWith("~?"))) { return this.plugin.allStatuses } else { this.close() }
-	}
-
-	renderSuggestion(content, el) {
-		const c = el.createEl('input',
-			{cls:'task-list-item-checkbox',
-			 type: 'checkbox',
-			 attr: {checked:true, 'data-task':content}});
-		if (content == " ") {c.checked = false}
-	}
-
-	async selectSuggestion(content, evt) {
-		this.inputEl.value += (content==" ")?"~":content;
-		this.inputEl.dispatchEvent(new Event('input', { 'bubbles': true }));
-		}
-}
-
-class LucideIconSuggest extends obsidian.AbstractInputSuggest {
-	constructor(plugin, inputEl) {
-	super(plugin.app, inputEl)
-	this.plugin = plugin
-	this.inputEl = inputEl
-	this.content = obsidian.getIconIds()
-	}
-
-	getSuggestions(query) {
-		return this.content.filter((i) => i.includes(query))
-	}
-
-	renderSuggestion(content, el) {
-		const i = el.createEl('div', {cls:"task_finder_tag_icon"});
-		i.style.color = this.plugin.settings.iconColorPicker.getValue()
-
-		obsidian.setIcon(i, content)
-	}
-
-	async selectSuggestion(content, evt) {
-		this.inputEl.value = content
-		this.close()
-		}
-}
-
-class SettingsTagSuggest extends obsidian.AbstractInputSuggest {
-	constructor(plugin, inputEl) {
-	super(plugin.app, inputEl)
-	this.plugin = plugin
-	this.inputEl = inputEl
-
-	this.content = Object.keys(plugin.app.metadataCache.getTags())
-	}
-
-	getSuggestions(query) {
-		return this.content.filter((t)=>t.toLowerCase().includes(query))
-	}
-
-	renderSuggestion(content, el) {
-		el.createEl('a', {cls:'tag colored-tag-task', text:content, attr:{href:content}});
-	}
-
-	async selectSuggestion(content, evt) {
-		this.plugin.settings.tag_for_icon = content
-		this.inputEl.value = content
-		this.inputEl.dispatchEvent(new Event('input', { 'bubbles': true }));
-		this.close()
-	}
-}
-
-class TagSuggest extends obsidian.AbstractInputSuggest {
-	constructor(plugin, inputEl) {
-	super(plugin.app, inputEl)
-	this.plugin = plugin
-	this.inputEl = inputEl
-}
-
-	check(words) {
-		return (words && (words.at(-1).startsWith("#") || words.at(-1).startsWith("~#")))
-	}
-
-	getSuggestions(query) {
-		const words = query.split(" ")
-		if (this.check(words)) {
-			const allTags = Object.keys(this.plugin.app.metadataCache.getTags())
-			return allTags.filter((t) => t.toLowerCase().includes(words.at(-1).toLowerCase().slice(1)))
-		} else { this.close() }
-	}
-
-	renderSuggestion(content, el) {
-		el.createEl('a', {cls:'tag colored-tag-task', text:content, attr:{href:content}});
-	}
-
-	async selectSuggestion(content, evt) {
-		let query = this.inputEl.value
-		const words = query.split(" ")
-		if(words.at(-1).startsWith("~")) {content = "~" + content}
-
-		if (this.check(words)) {
-			this.inputEl.value = words.slice(0, -1).join(" ") + ` ${content} `
-			this.inputEl.dispatchEvent(new Event('input', { 'bubbles': true }));
-		}
-		this.close()
-	}
-}
-
-// TODO make the date-suggester more versatile
-class DateSuggest extends obsidian.AbstractInputSuggest {
-	constructor(plugin, inputEl, reference_date=null) {
-		super(plugin.app, inputEl)
-		this.plugin = plugin
-		this.inputEl = inputEl
-		this.reference_date = reference_date
-
-		this.content = ["today", "tomorrow", "yesterday", "in", "next", "previous"]
-		this.months = []
-
-	}
-
-	getSuggestions(query) {
-		const words = query.split("@")
-
-		if (words.length == 2 & (this.content.some((w)=>w.startsWith(words[0])) | words[0].endsWith("ago"))) {
-			return [words[1]]
-		} else { this.close() }
-	}
-
-	renderSuggestion(content, el) {
-		if (content != null) {
-			const date = naturalDateParser(content, this.reference_date)
-			if (date) {
-				el.setText(date.format("dd, D.MMM YYYY"))
-			}
-		}
-	}
-
-	async selectSuggestion(content, evt) {
-		const words = this.inputEl.value.split("@")
-		this.inputEl.value = words[0] + "@" + naturalDateParser(content, this.reference_date).format("DDMMYYYY")
-	}
-}
-
-class EditTaskDateSuggest extends DateSuggest {
-	getSuggestions(query) {
-		if (query != "") {
-			return [query]
-		} else {
-			return ["remove", "SUGGESTION_+1", "SUGGESTION_-2w", "SUGGESTION_today", "SUGGESTION_next monday", "SUGGESTION_15", "SUGGESTION_1503", "SUGGESTION_15032026"]
-		}
-	}
-
-	renderSuggestion(content, el) {
-		if ("remove".startsWith(content)) {
-			el.setText("remove")
-		} else if (content.startsWith("SUGGESTION_")) {
-			el.setText(content.slice(11))
-		} else {
-			super.renderSuggestion(content, el)
-		}
-	}
-
-
-	async selectSuggestion(content, evt) {
-		if ("remove".startsWith(content)) {
-			this.inputEl.value = "remove"
-			this.inputEl.dispatchEvent(new Event('input', {bubbles:true}))
-		} else if (content.startsWith("SUGGESTION_")) {
-			this.inputEl.value = content.slice(11)
-			this.inputEl.dispatchEvent(new Event('input', {bubbles:true}))
-		} else {
-			this.inputEl.value = naturalDateParser(content, this.reference_date).format("YYYY-MM-DD")
-		}
-		this.close()
-	}
-
-}
-
-class EditTaskTimeSuggest extends obsidian.AbstractInputSuggest {
-	constructor(plugin, inputEl, default_val) {
-		super(plugin.app, inputEl)
-		this.inputEl = inputEl
-		this.default_val = default_val
-
-		this.content = []
-		if (this.default_val) {
-			this.content.push(this.default_val, " ")
-		}
-		this.content.push("10", "12", "14:30", "20:15")
-
-	}
-
-	getSuggestions(query) {
-		if (!query) {
-			return this.content
-		}
-	}
-
-	async selectSuggestion(content, evt) {
-		this.inputEl.value = content
-		this.inputEl.dispatchEvent(new Event('input', {bubbles:true}))
-	}
-
-	renderSuggestion(content, el) {
-		el.setText(content)
-		}
-}
-
-class EmptyQuerySuggest extends obsidian.AbstractInputSuggest {
-	constructor(plugin, inputEl) {
-		super(plugin.app, inputEl)
-		this.inputEl = inputEl
-		this.plugin = plugin
-	}
-
-	getSuggestions(query) {
-		if ((query == null) | (query == "") | (query.match(/^.+\S\s$/) != null)) {
-			return [
-				"+-|+-: date-range",
-				"@|@: anchor date",
-				"@u |@u: unscheduled",
-				"#|#: tag",
-				"?|?: status",
-				"$|$: path",
-				" | ",
-				"#* |#*: require inline-tags",
-				"@u#* |@u#*: require unscheduled inline-tags"
-
-				]
-		} else {this.close()}
-	}
-
-	async selectSuggestion(content, evt) {
-		this.inputEl.value += content.split("|")[0]
-		this.inputEl.dispatchEvent(new Event('input', {bubbles:true}))
-	}
-
-	renderSuggestion(content, el) {
-		el.setText(content.split("|")[1])
-	}
-}
-
-
 class SettingTab extends obsidian.PluginSettingTab {
 	constructor(app, plugin) {
 		super(app, plugin);
@@ -4434,3 +4100,338 @@ class TaskFinder extends obsidian.Plugin {
 }
 
 module.exports = TaskFinder;
+
+// ----------------- Suggesters for input-autocompletion
+
+class FolderSuggest extends obsidian.AbstractInputSuggest {
+	constructor(plugin, inputEl) {
+	super(plugin.app, inputEl)
+	this.plugin = plugin
+	this.inputEl = inputEl
+	this.content = plugin.app.vault.getAllFolders().map((t)=>t.path)
+	}
+
+	getSuggestions(query) {
+		const lowerCaseQuery = query.toLowerCase()
+		// filter files in excludedFolders (or sub-directories thereof)
+
+		// find regex patterns and "normal paths"
+		let excludedFolders = Object.groupBy(this.plugin.settings.excludedFolders, (f)=> f.startsWith("regex:"))
+		if (excludedFolders[true]) {
+			excludedFolders[true] = excludedFolders[true].map((ef) => new RegExp(ef.replace("regex:", "").trimStart()))
+		}
+
+		let watched_folders = this.content;
+		if (excludedFolders[false]) { watched_folders = watched_folders.filter((f) => !excludedFolders[false].some((ef)=> f.startsWith(ef))) }
+		if (excludedFolders[true]) { watched_folders = watched_folders.filter((f) => !excludedFolders[true].some((r) => f.match(r))) }
+
+		return watched_folders.filter((f)=>f.includes(lowerCaseQuery))
+	}
+
+	renderSuggestion(content, el) {
+		el.setText(content)
+	}
+
+	async selectSuggestion(content, evt) {
+	}
+}
+
+class QueryFolderSuggest extends FolderSuggest {
+	constructor(plugin, inputEl) {
+	super(plugin, inputEl)
+	}
+
+	getSuggestions(query) {
+		this.content = this.plugin.allFolders
+
+		const words = query.split(" ")
+		let word = words.at(-1)
+	if (word){
+		word = word.startsWith("$")?word.slice(1):word
+		word = word.startsWith("~$")?word.slice(2):word
+		return super.getSuggestions(word)
+	}
+	}
+
+	renderSuggestion(content, el) {
+		el.setText(content)
+	}
+
+	async selectSuggestion(content, evt) {
+		let query = this.inputEl.value
+		const words = query.split(" ")
+		const word = words.at(-1)
+		if (word && (word.startsWith("$") | word.startsWith("~$"))) {
+			this.inputEl.value = words.slice(0, -1).join(" ") + ` $${content} `
+			this.inputEl.dispatchEvent(new Event('input', { 'bubbles': true }));
+		}
+		this.close()
+	}
+}
+
+class SettingsFolderSuggest extends FolderSuggest {
+	async selectSuggestion(content, evt) {
+		//this.inputEl.value = content
+		this.plugin.settings.excludedFolders.push(content)
+		await this.plugin.saveSettings();
+		this.plugin.settingTab.update();
+		this.close()
+	}
+}
+
+class DailyNoteFolderSuggest extends FolderSuggest {
+	async selectSuggestion(content, evt) {
+		this.inputEl.value = content
+		this.plugin.settings.dailyNotePath = content
+		await this.plugin.saveSettings();
+		this.plugin.settingTab.update();
+		this.close()
+	}
+}
+
+class StatusSuggest extends obsidian.AbstractInputSuggest {
+	constructor(plugin, inputEl) {
+	super(plugin.app, inputEl)
+	this.plugin = plugin
+	this.inputEl = inputEl
+	}
+
+	getSuggestions(query) {
+		const words = query.split(" ")
+		if (words && (words.at(-1).startsWith("?") | words.at(-1).startsWith("~?"))) { return this.plugin.allStatuses } else { this.close() }
+	}
+
+	renderSuggestion(content, el) {
+		const c = el.createEl('input',
+			{cls:'task-list-item-checkbox',
+			 type: 'checkbox',
+			 attr: {checked:true, 'data-task':content}});
+		if (content == " ") {c.checked = false}
+	}
+
+	async selectSuggestion(content, evt) {
+		this.inputEl.value += (content==" ")?"~":content;
+		this.inputEl.dispatchEvent(new Event('input', { 'bubbles': true }));
+		}
+}
+
+class LucideIconSuggest extends obsidian.AbstractInputSuggest {
+	constructor(plugin, inputEl) {
+	super(plugin.app, inputEl)
+	this.plugin = plugin
+	this.inputEl = inputEl
+	this.content = obsidian.getIconIds()
+	}
+
+	getSuggestions(query) {
+		return this.content.filter((i) => i.includes(query))
+	}
+
+	renderSuggestion(content, el) {
+		const i = el.createEl('div', {cls:"task_finder_tag_icon"});
+		i.style.color = this.plugin.settings.iconColorPicker.getValue()
+
+		obsidian.setIcon(i, content)
+	}
+
+	async selectSuggestion(content, evt) {
+		this.inputEl.value = content
+		this.close()
+		}
+}
+
+class SettingsTagSuggest extends obsidian.AbstractInputSuggest {
+	constructor(plugin, inputEl) {
+	super(plugin.app, inputEl)
+	this.plugin = plugin
+	this.inputEl = inputEl
+
+	this.content = Object.keys(plugin.app.metadataCache.getTags())
+	}
+
+	getSuggestions(query) {
+		return this.content.filter((t)=>t.toLowerCase().includes(query))
+	}
+
+	renderSuggestion(content, el) {
+		el.createEl('a', {cls:'tag colored-tag-task', text:content, attr:{href:content}});
+	}
+
+	async selectSuggestion(content, evt) {
+		this.plugin.settings.tag_for_icon = content
+		this.inputEl.value = content
+		this.inputEl.dispatchEvent(new Event('input', { 'bubbles': true }));
+		this.close()
+	}
+}
+
+class TagSuggest extends obsidian.AbstractInputSuggest {
+	constructor(plugin, inputEl) {
+	super(plugin.app, inputEl)
+	this.plugin = plugin
+	this.inputEl = inputEl
+}
+
+	check(words) {
+		return (words && (words.at(-1).startsWith("#") || words.at(-1).startsWith("~#")))
+	}
+
+	getSuggestions(query) {
+		const words = query.split(" ")
+		if (this.check(words)) {
+			const allTags = Object.keys(this.plugin.app.metadataCache.getTags())
+			return allTags.filter((t) => t.toLowerCase().includes(words.at(-1).toLowerCase().slice(1)))
+		} else { this.close() }
+	}
+
+	renderSuggestion(content, el) {
+		el.createEl('a', {cls:'tag colored-tag-task', text:content, attr:{href:content}});
+	}
+
+	async selectSuggestion(content, evt) {
+		let query = this.inputEl.value
+		const words = query.split(" ")
+		if(words.at(-1).startsWith("~")) {content = "~" + content}
+
+		if (this.check(words)) {
+			this.inputEl.value = words.slice(0, -1).join(" ") + ` ${content} `
+			this.inputEl.dispatchEvent(new Event('input', { 'bubbles': true }));
+		}
+		this.close()
+	}
+}
+
+// TODO make the date-suggester more versatile
+class DateSuggest extends obsidian.AbstractInputSuggest {
+	constructor(plugin, inputEl, reference_date=null) {
+		super(plugin.app, inputEl)
+		this.plugin = plugin
+		this.inputEl = inputEl
+		this.reference_date = reference_date
+
+		this.content = ["today", "tomorrow", "yesterday", "in", "next", "previous"]
+		this.months = []
+
+	}
+
+	getSuggestions(query) {
+		const words = query.split("@")
+
+		if (words.length == 2 & (this.content.some((w)=>w.startsWith(words[0])) | words[0].endsWith("ago"))) {
+			return [words[1]]
+		} else { this.close() }
+	}
+
+	renderSuggestion(content, el) {
+		if (content != null) {
+			const date = naturalDateParser(content, this.reference_date)
+			if (date) {
+				el.setText(date.format("dd, D.MMM YYYY"))
+			}
+		}
+	}
+
+	async selectSuggestion(content, evt) {
+		const words = this.inputEl.value.split("@")
+		this.inputEl.value = words[0] + "@" + naturalDateParser(content, this.reference_date).format("DDMMYYYY")
+	}
+}
+
+class EditTaskDateSuggest extends DateSuggest {
+	getSuggestions(query) {
+		if (query != "") {
+			return [query]
+		} else {
+			return ["remove", "SUGGESTION_+1", "SUGGESTION_-2w", "SUGGESTION_today", "SUGGESTION_next monday", "SUGGESTION_15", "SUGGESTION_1503", "SUGGESTION_15032026"]
+		}
+	}
+
+	renderSuggestion(content, el) {
+		if ("remove".startsWith(content)) {
+			el.setText("remove")
+		} else if (content.startsWith("SUGGESTION_")) {
+			el.setText(content.slice(11))
+		} else {
+			super.renderSuggestion(content, el)
+		}
+	}
+
+
+	async selectSuggestion(content, evt) {
+		if ("remove".startsWith(content)) {
+			this.inputEl.value = "remove"
+			this.inputEl.dispatchEvent(new Event('input', {bubbles:true}))
+		} else if (content.startsWith("SUGGESTION_")) {
+			this.inputEl.value = content.slice(11)
+			this.inputEl.dispatchEvent(new Event('input', {bubbles:true}))
+		} else {
+			this.inputEl.value = naturalDateParser(content, this.reference_date).format("YYYY-MM-DD")
+		}
+		this.close()
+	}
+
+}
+
+class EditTaskTimeSuggest extends obsidian.AbstractInputSuggest {
+	constructor(plugin, inputEl, default_val) {
+		super(plugin.app, inputEl)
+		this.inputEl = inputEl
+		this.default_val = default_val
+
+		this.content = []
+		if (this.default_val) {
+			this.content.push(this.default_val, " ")
+		}
+		this.content.push("10", "12", "14:30", "20:15")
+
+	}
+
+	getSuggestions(query) {
+		if (!query) {
+			return this.content
+		}
+	}
+
+	async selectSuggestion(content, evt) {
+		this.inputEl.value = content
+		this.inputEl.dispatchEvent(new Event('input', {bubbles:true}))
+	}
+
+	renderSuggestion(content, el) {
+		el.setText(content)
+		}
+}
+
+class EmptyQuerySuggest extends obsidian.AbstractInputSuggest {
+	constructor(plugin, inputEl) {
+		super(plugin.app, inputEl)
+		this.inputEl = inputEl
+		this.plugin = plugin
+	}
+
+	getSuggestions(query) {
+		if ((query == null) | (query == "") | (query.match(/^.+\S\s$/) != null)) {
+			return [
+				"+-|+-: date-range",
+				"@|@: anchor date",
+				"@u |@u: unscheduled",
+				"#|#: tag",
+				"?|?: status",
+				"$|$: path",
+				" | ",
+				"#* |#*: require inline-tags",
+				"@u#* |@u#*: require unscheduled inline-tags"
+
+				]
+		} else {this.close()}
+	}
+
+	async selectSuggestion(content, evt) {
+		this.inputEl.value += content.split("|")[0]
+		this.inputEl.dispatchEvent(new Event('input', {bubbles:true}))
+	}
+
+	renderSuggestion(content, el) {
+		el.setText(content.split("|")[1])
+	}
+}
