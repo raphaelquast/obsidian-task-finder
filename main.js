@@ -2847,7 +2847,7 @@ class TaskSuggester extends obsidian.SuggestModal {
 	}
 
   getStickyHeader(el, date=null, datefmt="MMMM YYYY", nonelabel="Unscheduled", cls="taskfinder_month_header") {
-	el.className = "task_finder_suggestion_item_container"
+	el.classList.add("task_finder_suggestion_item_container")
 
 	const grplabel = date?`${date.format(datefmt)}`:nonelabel
 	const grpheaderid = `taskfinder_header_${grplabel}_${this.uuid}`
@@ -2872,7 +2872,8 @@ class TaskSuggester extends obsidian.SuggestModal {
 
 	if (!this.today_rendered && (grp != null) && this.query_contains_today){
 		if (!compact) {
-			const dummyel = this.getStickyHeader(el, moment())[1].createEl("div", {cls:"tasks_of_today"})
+			const dummyel = this.getStickyHeader(el, moment())[1].createEl("div")
+			dummyel.id = "tasks_of_today"
 			const todaydiv = dummyel.createEl('div', {cls: 'task_suggestion_header'});
 			todaydiv.createEl('div', {cls: 'task_suggestion_header_left', text: " " + moment().format("dd, DD")});
 			todaydiv.createEl('div', {cls: 'task_suggestion_header_center'});
@@ -2880,7 +2881,8 @@ class TaskSuggester extends obsidian.SuggestModal {
 			const dummytextEl = dummyel.createEl('div', {cls: 'task_finder_today_dummy_entry'})
 			this.addTaskIcon(dummytextEl, "lucide-tent-tree", null, null, "Nice... nothing to do today!")
 		} else {
-			const daytaskel = el.createEl("div", {text:moment().format("dd, DD.MMM YYYY"), cls:"tasks_of_today task_finder_today_dummy_entry_compact"})
+			const daytaskel = el.createEl("div", {text:moment().format("dd, DD.MMM YYYY"), cls:"task_finder_today_dummy_entry_compact"})
+			daytaskel.id = "tasks_of_today"
 			this.addTaskIcon(daytaskel.createEl("span"), "lucide-tent-tree", null, null, "Nice... nothing to do today!")
 
 		}
@@ -2934,7 +2936,9 @@ class TaskSuggester extends obsidian.SuggestModal {
 		const is_today = (day?moment(day).isSame(moment(), "day"):false)
 		// add class suffix to tasks of today
 		if (is_today && grp_matches.length > 0){
-			el.className = el.className + ' tasks_of_today'
+			console.log("HERE", el)
+			el.className = el.className
+			el.id = "tasks_of_today"
 			this.today_rendered = true
 		}
 
@@ -3191,13 +3195,13 @@ class TaskSuggester extends obsidian.SuggestModal {
 	}
 
 	scrollTodayIntoView(el, center=true) {
-		const todaydivs = el.getElementsByClassName('tasks_of_today');
-		if (todaydivs[0]) {
+		const todaydiv = el.getElementById('tasks_of_today');
+		if (todaydiv) {
 			let offset = 50 // default offset is height of sticky-header!
 			if (center) {
 				offset = el.clientHeight/2
 			}
-			const topPos = todaydivs[0].offsetTop - todaydivs[0].clientHeight - offset;
+			const topPos = todaydiv.offsetTop - todaydiv.clientHeight - offset;
 			el.scrollTop = topPos
 		}
 	}

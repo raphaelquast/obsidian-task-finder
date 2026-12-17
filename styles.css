@@ -21,16 +21,17 @@
 	flex-wrap:wrap;
 }
 
-.tasks_of_today .task_view_modal_date[data-is-before="true"][data-checked="false"]{
+
+#tasks_of_today .task_view_modal_date[data-is-before="true"][data-checked="false"]{
 	color: var(--text-warning);
 }
 
-.tasks_of_today .task_view_modal_date[data-task-happens-soon="true"][data-checked="false"]{
+#tasks_of_today .task_view_modal_date[data-task-happens-soon="true"][data-checked="false"]{
 	color: red;
 	font-weight:bold;
 }
 
-.tasks_of_today .task_finder_item[data-task-happens-soon="true"] {
+#tasks_of_today .task_finder_item[data-task-happens-soon="true"] {
 	box-shadow: 0px 0px 3px red;
 	padding:5px;
 	border-radius:5px;
@@ -97,7 +98,7 @@
 	align-items: center;
 }
 
-.tasks_of_today {
+#tasks_of_today {
 	border: 1px dashed var(--text-muted);
 	border-radius:10px;
 	margin-left:10px;
@@ -347,7 +348,7 @@
 
 .taskfinder_month_header_background{
 	z-index:1001;
-	height:28px;
+	height:27px;
 	width:calc(100% - 10px);
 	top:35px;
 	position:absolute;
