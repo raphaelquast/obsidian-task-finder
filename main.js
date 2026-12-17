@@ -3980,8 +3980,10 @@ class TaskFinder extends obsidian.Plugin {
 
 		if (this.settings.showCacheRefreshMessage && number_of_updated_files.length > 0) {
 			let msg = "";
+			const ntasks = Object.values(this.taskCache).reduce((accumulator, x) => accumulator + x.length, 0)
+
 			if (number_of_updated_files.length > 3) {
-				msg = `TaskFinder: Refreshed task-cache of ${number_of_updated_files.length} files in (${((endTime - startTime)/1000).toFixed(2)}s)$.`;
+				msg = `TaskFinder: Refreshed task-cache of ${number_of_updated_files.length} files in (${((endTime - startTime)/1000).toFixed(2)}s)$.\nFound${ntasks} tasks.`;
 			} else {
 				msg = "TaskFinder: Refreshed task-cache for:\n  - " + number_of_updated_files.join("\n  - ");
 			};
