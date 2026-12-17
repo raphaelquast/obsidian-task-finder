@@ -3378,6 +3378,7 @@ class TaskFinder extends obsidian.Plugin {
 				})();
 		}})
 
+		// Register event to observe file-changes
 		this.registerEvent(
 			app.metadataCache.on("changed", async (file, content, cache) => {
 				this.getTasksOfFile(file.path, null, content, cache).then((tasks) => {
@@ -3386,10 +3387,42 @@ class TaskFinder extends obsidian.Plugin {
 				// fire event to re-render views
 				this.app.vault.trigger("TaskFinder_rerender")
 				if (this.settings.showCacheRefreshMessage){
-					new obsidian.Notice(`Refreshed task-cache for: ${file.path}`);
+					new obsidian.Notice(`TaskFinder: Refreshed task-cache for: ${file.path}`);
 				}
 				}
 				)
+			})
+		)
+
+		// Register event to observe file-deletions
+		this.registerEvent(
+			app.metadataCache.on("deleted", async (file, cache) => {
+				// remove entries of the file from the task-cache (if any)
+				if (this.taskCache.hasOwnProperty(file.path)) {
+					delete this.taskCache[file.path]
+					// fire event to re-render views
+					this.app.vault.trigger("TaskFinder_rerender")
+					if (this.settings.showCacheRefreshMessage){
+						new obsidian.Notice(`TaskFinder: Removed task-cache for deleted file: ${file.path}`);
+					}
+				}
+			})
+		)
+
+		// Register event to observe file-renames (not handled by the metadataCache 'changed' event)
+		this.registerEvent(
+			app.vault.on("rename", async (file, oldPath) => {
+				// update entries of the file to respect new filename
+				if (this.taskCache.hasOwnProperty(oldPath)) {
+					for (const t of this.taskCache[oldPath]) { t.path = file.path }
+					this.taskCache[file.path] = this.taskCache[oldPath]
+					delete this.taskCache[oldPath]
+					// fire event to re-render views
+					this.app.vault.trigger("TaskFinder_rerender")
+					if (this.settings.showCacheRefreshMessage){
+						new obsidian.Notice(`TaskFinder: Re-indexed task-cache for renamed file: ${file.path}`);
+					}
+				}
 			})
 		)
 
