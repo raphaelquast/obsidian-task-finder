@@ -178,8 +178,9 @@
 .task_finder_item {
 	display:flex;
 	justify-content:flex-start;
-	align-items:center;
+	align-items:top;
 	flex:1;
+	position:relative;
 	}
 
 .task_finder_item_text_container {
@@ -191,6 +192,7 @@
 	text-align:left;
 	flex-direction: row;
 	flex:1;
+	align-items:center;
 }
 
 .task_finder_item_text {
@@ -202,6 +204,7 @@
 	color:var(--text-muted);
 	margin-top:auto;
 	margin-bottom:auto;
+	align-items:center;
 }
 
 .task_finder_item_text b, i, a:link {
@@ -365,21 +368,43 @@
   transition:all 1s ease-out;
 }
 
+.task_finder_subtask_count_container{
+	display:inline;
+	position:relative;
+	//border:1px solid var(--background-modifier-border);
+	box-shadow: 0px 0px 3px 1px var(--text-faint);
+	border-radius:10px;
+	padding-top:2px;
+	margin-left:10px;
+}
+
+#task_finder_show_subtask_count {
+	display:inline;
+	font-size:calc(var(--font-smallest) - 2px);
+	border-radius:5px;
+	color:var(--text-faint);
+	margin-right:4px;
+	margin-left:2px;
+}
+
 #task_finder_show_subtask_button {
+	opacity:60%;
+	display:inline;
 	box-shadow:none;
-	background:var(--background-primary);
-	margin-left:5px;
-	padding-left:5px;
-	padding-right:5px;
+	background:transparent;
 	color:var(--text-muted);
-}
+	--icon-size: var(--font-text-size);
+	width:1lh;
+	height:1lh;
+	padding-top:2px;
+	padding-bottom:0px;
+	padding-left:2px;
+	padding-right:2px;
+	position:relative;
+	margin-left:3px;
+	transform:scale(90%);
 
-#task_finder_show_subtask_button:hover {
-	background:var(--background-primary);
-	outline: 1px solid var(--background-modifier-active-hover);
-	color:var(--text-normal);
 }
-
 
 .subtask_container {
 	display:none;
@@ -400,7 +425,6 @@
 	opacity:1;
 	max-height:500px;
 	transition: opacity 0.2s ease-in, max-height 0.2s ease-in;
-
 }
 
 .task_suggestion_container,

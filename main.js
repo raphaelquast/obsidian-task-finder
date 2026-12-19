@@ -2652,25 +2652,29 @@ class TaskSuggester extends obsidian.SuggestModal {
 		let subtaskbuttonEl;
 		if (!always_show_subtasks) {
 			if (match.subtasks && match.subtasks.length > 0) {
-				subtaskbuttonEl = s.createEl("button", {attr:{id:"task_finder_show_subtask_button"}})
+				const cont = s.createEl("div", {cls:"task_finder_subtask_count_container"})
+				subtaskbuttonEl = cont.createEl("button", {attr:{id:"task_finder_show_subtask_button"}})
+				cont.createEl("div", {attr:{id:"task_finder_show_subtask_count"}, text:`${match.subtasks.length}`})
+
 				obsidian.setIcon(subtaskbuttonEl, "square-stack")
 
 				if (this.plugin.settings.expandSubTasks) {
 					subtaskContainerEl.classList.add("show_subtasks")
 				} else {
-
-				subtaskbuttonEl.addEventListener("mouseenter", () => {
-					subtaskContainerEl.classList.add("show_subtasks");
+ 
+				let timeout
+				taskContainerEl.addEventListener("mouseenter", () => {
+					  timeout = setTimeout(() => {
+						subtaskContainerEl.classList.add("show_subtasks");
+					  }, 200);
 					})
 
 				taskContainerEl.addEventListener("mouseleave", () => {
+					clearTimeout(timeout)
 					subtaskContainerEl.classList.remove("show_subtasks");
 					})
 				}
 
-				subtaskbuttonEl.addEventListener("click", () => {
-					subtaskContainerEl.classList.toggle("show_subtasks");
-					})
 			}
 		}
 
