@@ -2022,25 +2022,28 @@ class TaskSuggester extends obsidian.SuggestModal {
 
 		// update in-memory representation of parent-tasks
 		const nlines = task.full_text.split("\n").length
-		function update_parents(task) {
-			if (task.parent_task) {
-				const subtask_idx = task.parent_task.subtasks.indexOf(task)
+		function update_parents(parent_task) {
+			if (parent_task) {
+				const subtask_idx = parent_task.subtasks.indexOf(task)
+				// in case the task is a direct ancestor, remove it from the subtask-list
 				if (subtask_idx > -1) {
-					task.parent_task.subtasks.splice(subtask_idx, 1)
-					// remove subtask from full-text
-					task.parent_task.full_text = task.parent_task.full_text.replace("\n" + task.full_text, "")
-					// update line-number of all subsequent subtasks
-					for (t of task.parent_task.subtasks.slice(subtask_idx)) {
-						t.meta.position.start.line = t.meta.position.start.line - nlines
-					}
-
-
+					parent_task.subtasks.splice(subtask_idx, 1)
 				}
 
-				update_parents(task.parent_task)
+				// remove subtask from full-text
+				parent_task.full_text = parent_task.full_text.replace("\n" + task.full_text, "")
+
+				// update line-number of all subsequent subtasks
+				for (const t of parent_task.subtasks.slice(subtask_idx)) {
+					t.meta.position.start.line = t.meta.position.start.line - nlines
+				}
+
+
+
+				update_parents(parent_task.parent_task)
 			}
 		}
-		update_parents(task)
+		update_parents(task.parent_task)
 
 		plugin.app.vault.trigger("TaskFinder_rerender")
 
@@ -2646,7 +2649,7 @@ class TaskSuggester extends obsidian.SuggestModal {
 				if (this.plugin.settings.expandSubTasks) {
 					subtaskContainerEl.classList.add("show_subtasks")
 				} else {
- 
+
 				let timeout
 				taskContainerEl.addEventListener("mouseenter", () => {
 					  timeout = setTimeout(() => {
