@@ -26,7 +26,7 @@ const DEFAULT_SETTINGS = {
 	"expandSubTasks":false,
 	"showDifferentDatedSubTasksInDropdown":true,
 	"requireControlClick":false,
-	"queryDropdownOptions":[["~?x", "todo"], ["?x", "done"]],
+	"queryDropdownOptions":[["", ""], ["~?x", "Todo"], ["?x", "Done"], ["@", "Today"]],
 	"showTimeline": true,
 	"colorTimeline":true,
 	"showEmptyQuerySuggestions":true,
@@ -1210,24 +1210,8 @@ class TaskSuggester extends obsidian.SuggestModal {
 		const dropdowndivEl = document.body.createEl("div", {cls:"task_finder_query_dropdown_container"})
 		this.queryDropdown = this.createQueryDropdown(dropdowndivEl)
 		this.queryDropdown.onChange(() => {
-			const val = this.queryDropdown.getValue()
-			this.inputEl.value = (val?val + " ":"")
 			this.inputEl.dispatchEvent(new Event('input', {bubbles:true}))
 		})
-		// reset on focus to allow "selecting the same element again"
-		this.queryDropdown.selectEl.addEventListener('focus', () => {
-			this.queryDropdown.selectEl.selectedIndex=-1;
-		});
-
-		// "unselect" the dropdown by default (and re-set the default value)
-		// use a timeout to ensure DOM is fully loaded before (un)setting focus
-		setTimeout(() => {
-			this.queryDropdown.selectEl.blur();
-			this.queryDropdown.setValue("~?x")
-			this.inputEl.value = this.queryDropdown.getValue() + " "
-
-			//this.inputEl.dispatchEvent(new Event('input', {bubbles:true}))
-		}, 0);
 
 		this.inputEl.before(dropdowndivEl)
 
@@ -1379,6 +1363,7 @@ class TaskSuggester extends obsidian.SuggestModal {
 
 	this.content = this.content.sort(sortByTime)
 
+	this.n_tasks = this.content.length
   }
 
 	onOpen() {
@@ -1393,48 +1378,21 @@ class TaskSuggester extends obsidian.SuggestModal {
 
   onInput () { this.debounceonInput();}
 
-  // Returns all available suggestions.
-  getSuggestions(query, full_query=null){
+
+  filterContent(content, query) {
 	// TODO allow querying subtasks
-	if (full_query == null) {full_query = query}
 
 	// Multi-queries (e.g. queries separated with "|" )
 	if (query.contains("|")) {
-		const all_results = []
+		const multi_content = []
 		for (const q of query.split("|")) {
-			all_results.push(...this.getSuggestions(q.trim(), query))
+			multi_content.push(...this.filterContent(content, q.trim(), query))
 		}
-
-		const out = []
-		const out_dates = []
-
-		for (const r of all_results) {
-			const idx = out_dates.findIndex((d)=>{if (moment.isMoment(d)) {return d.isSame(r[0])} else {return d == r[0]}})
-			if (idx > -1) {
-				out[idx][1].push(...r[1])
-			} else {
-				out.push(r)
-				out_dates.push(r[0])
-			}
-		}
-		for (const o of out) {
-			// ensure entries are only there once
-			o[1] = [...new Set(o[1])]
-			// we need to re-sort entries to respect priorities etc.
-			o[1] = o[1].sort(sortByTime)
-		}
-
-		// make sure groups are properly sorted
-		const sortIndices = [...out_dates.keys()].sort((a, b) => sortByTime({date:out_dates[a]}, {date:out_dates[b]}));
-		return sortIndices.map(i=>out[i])
+		// use only unique values and ensure proper sorting
+		return Array.from(new Set(multi_content)).sort(sortByTime)
 	}
 
-	let use_content = this.content
-
-	// get all tags included in the query so we can hide them (if required)
-	if (this.plugin.settings.hideQueryTags == "true" || (this.plugin.settings.hideQueryTags == "only_single") && full_query == query) {
-		this.hide_query_tags = full_query.match(/(?<=^|\s)(#[^#^\s]+)(?=\s|$)/g)
-	}
+	let use_content = content
 
 	// check how to handle tasks without a date (e.g. unscheduled)
 	let unscheduled_match = query.match(/(?<=^|\s)@u#?(#\*)?(?=\s|$)/)
@@ -1677,8 +1635,34 @@ class TaskSuggester extends obsidian.SuggestModal {
 	}
 
 	use_content = use_content.filter(check);
+	return use_content
 
+  }
 
+  // Returns all available suggestions.
+  getSuggestions(query){
+	let use_content = this.content
+
+	// get all tags included in the query so we can hide them (if required)
+	if (this.plugin.settings.hideQueryTags == "true" || (this.plugin.settings.hideQueryTags == "only_single" && !(query.contains("&") || query.contains("|")))) {
+		this.hide_query_tags = query.match(/(?<=^|\s)(#[^#^\s]+)(?=\s|$)/g)
+	} else {
+		this.hide_query_tags = []
+	}
+
+	// first filter by dropdown-query
+	const dropdown_query = this.queryDropdown.getValue()
+	for (const q of dropdown_query.split("&")) {
+		use_content = this.filterContent(use_content, q, dropdown_query)
+	}
+
+	// then filter by input-query
+	for (const q of query.split("&")) {
+		use_content = this.filterContent(use_content, q)
+	}
+
+	// remember number of found tasks
+	this.n_query_tasks = use_content.length
 
 	let today = moment()
 	let check_diff;
@@ -2546,6 +2530,7 @@ class TaskSuggester extends obsidian.SuggestModal {
 			checkboxIconEl.addEventListener("click",
 				this.toggleTask(this, match, checkboxIconEl, this.plugin.settings.requireControlClick && !always_show_checkbox)
 				)
+
 			checkboxIconEl.setAttribute("data-task", `${match.task_status}`)
 
 			if (`${match.task_status}` != " ") {
@@ -3009,20 +2994,25 @@ class TaskSuggester extends obsidian.SuggestModal {
 
 	createQueryDropdown(el) {
 		const queryDropdown = new obsidian.DropdownComponent(el)
+		queryDropdown.setDefault = function setDefault(){
+			if (this.plugin.settings.queryDropdownOptions.length != 0) {
+				queryDropdown.setValue(this.plugin.settings.queryDropdownOptions[0][1])
+			}
+		}.bind(this)
+
 		queryDropdown.selectEl.className = "task_finder_query_dropdown"
-
-		queryDropdown.addOption("", "")
-
 		for (const [n, q] of this.plugin.settings.queryDropdownOptions) {
 			queryDropdown.addOption(q, n)
 		}
-		queryDropdown.setValue("~?x")
+		queryDropdown.setDefault()
+
 		return queryDropdown
 	}
 
 
 	createTimeline(suggestions, contentEl, scrollEl=null) {
 		contentEl.empty()
+
 		const nmax = Math.min(
 			suggestions.reduce((accumulator, currentValue) =>  {if(moment.isMoment(currentValue[0]) && currentValue[1].length > accumulator){return currentValue[1].length} else {return accumulator}}, 0),
 			10 // TODO set proper treshold for task-count display
@@ -3198,7 +3188,7 @@ class TaskSuggester extends obsidian.SuggestModal {
 	}
 
 	scrollTodayIntoView(el, center=true) {
-		const todaydiv = el.getElementById('tasks_of_today');
+		const todaydiv = document.getElementById('tasks_of_today');
 		if (todaydiv) {
 			let offset = 50 // default offset is height of sticky-header!
 			if (center) {
@@ -3253,6 +3243,10 @@ class TaskFinderView extends obsidian.ItemView {
 			if (this.plugin.settings.showTimeline) {
 				this.suggester.createTimeline(suggestions, this.slimViewEl, el)
 			}
+
+			const ntot = suggestions.reduce((accumulator, currentValue) =>  {return accumulator + (currentValue[1]?currentValue[1].length:0)}, 0)
+			el.createEl("div", {text:`Found ${this.suggester.n_query_tasks} of ${this.suggester.n_tasks} tasks.`, cls:"taskfinder_n_tasks_indicator"})
+
 		})
 	}
 
@@ -3273,23 +3267,11 @@ class TaskFinderView extends obsidian.ItemView {
 
 
 		this.inputContainerEl = this.fullViewEl.createEl("div", {cls:"taskfinder_view_input_container"})
-
-		this.queryDropdown = this.suggester.createQueryDropdown(this.inputContainerEl)
-		this.queryDropdown.onChange((value) => {
-			const val = this.queryDropdown.getValue()
-			this.inputEl.value = (val?val + " ":"")
-			event = new Event('input', { 'bubbles': true })
-			event.scroll_to_today = true
-			this.inputEl.dispatchEvent(event);
-		})
-		// reset on focus to allow "selecting the same element again"
-		this.queryDropdown.selectEl.addEventListener('focus', () => {
-			this.queryDropdown.selectEl.selectedIndex=-1;
-		});
+		// append the dropdown
+		this.inputContainerEl.appendChild(this.suggester.queryDropdown.selectEl)
 
 		this.queryInput = new obsidian.SearchComponent(this.inputContainerEl)
 		this.inputEl = this.queryInput.inputEl
-		this.inputEl.value = this.queryDropdown.getValue()
 		// replace inputEl of suggester so it reacts to input-event triggers
 		this.suggester.inputEl = this.inputEl
 
