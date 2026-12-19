@@ -526,6 +526,12 @@ class TaskDeletionConfirmModal extends ConfirmModal {
 		async function do_delete_task(event) {
 			await suggester.removeTaskFromFile(suggester.plugin, task)
 			await suggester.setContent(suggester.plugin.taskCache)
+			if (suggester.plugin.task_edit_modal && suggester.plugin.task_edit_modal.task == task) {
+				// close open edit modal in case the task is deleted
+				// (to ensure proper closing if task is deleted via contextmenu)
+				suggester.plugin.task_edit_modal.close()
+			}
+
 			// to update "search Modals"
 			suggester.inputEl.dispatchEvent(new Event('input', {bubbles:true}))
 			// to update "code-block queries"
