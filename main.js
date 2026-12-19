@@ -2506,7 +2506,7 @@ class TaskSuggester extends obsidian.SuggestModal {
 			checkboxIconEl = this.addTaskIcon(
 				txtdiv,
 				"lucide-copy-check",
-				null,
+				"var(--text-muted)",
 				null,
 				null
 				)
