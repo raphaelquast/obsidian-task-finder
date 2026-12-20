@@ -3297,6 +3297,11 @@ class TaskFinderView extends obsidian.ItemView {
 
 		this.suggestionContainerEl = this.fullViewEl.createEl("div", {attr:{id:"taskfinder_view_container"}});
 
+		// ensure clear-button works as expected
+		this.queryInput.clearButtonEl.addEventListener("click", ()=>{
+			this.inputEl.dispatchEvent(new Event('input', { 'bubbles': true }));
+			})
+
 		this.inputEl.addEventListener('input', async (event) => {
 			const promise = this.reRenderSuggestions()
 			if (event.isTrusted || event.scroll_to_today) {
