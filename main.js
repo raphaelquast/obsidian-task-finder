@@ -555,6 +555,8 @@ class TaskEditModal extends obsidian.Modal {
   constructor(suggester, task) {
     super(suggester.plugin.app);
 
+	this.modalEl.addEventListener('keydown', this.submitChangesOnReturn.bind(this));
+
 	//this.setTitle('Re-schedule task');
 	this.suggester = suggester
 	this.plugin = this.suggester.plugin
@@ -657,18 +659,33 @@ class TaskEditModal extends obsidian.Modal {
 	});
 
 	// button to toggle task-text editing
-	const editButtonEl = this.itemEl.createEl("button", {text:"edit", attr:{id:"task_finder_toggle_task_edit_button"}})
-	editButtonEl.addEventListener("mousedown", (event) => {
+	//const editButtonEl = this.itemEl.createEl("button", {text:"edit", attr:{id:"task_finder_toggle_task_edit_button"}})
+	const editButton = new obsidian.ButtonComponent(this.itemEl)
+	editButton.buttonEl.id = "task_finder_toggle_task_edit_button"
+
+	// add button to toggle task text editing
+	editButton.onClick( (event) => {
 		if (event.button > 1) {return}
 		event.stopPropagation(); event.preventDefault();
 		taskTextInput.style["min-height"] = `${save.offsetHeight - 40}px`
 		save.replaceWith(taskTextInputContainer)
 		taskTextInput.active = true
+		taskTextInput.focus()
 	});
-	obsidian.setIcon(editButtonEl, "lucide-square-pen")
+	obsidian.setIcon(editButton.buttonEl, "lucide-square-pen")
+
+	// toggle task text editing on alt+return
+	this.modalEl.addEventListener('keydown', (event) => {
+		if (event.altKey && event.key == "Enter") {
+			taskTextInput.style["min-height"] = `${save.offsetHeight - 40}px`
+			save.replaceWith(taskTextInputContainer)
+			taskTextInput.active = true
+			taskTextInput.focus()
+		}
+	})
 
 
-
+	// disable text edit input if you click somewhere else (and apply changes)
 	this.contentEl.addEventListener("click", (event) => {
 	  if (!event.target != taskTextInput && taskTextInput.active) {
 		taskTextInput.active = false
@@ -679,6 +696,22 @@ class TaskEditModal extends obsidian.Modal {
 		taskTextInputContainer.replaceWith(save)
 	  }
 	});
+
+	// disable text edit input if you press ctrl+return (and apply changes)
+	taskTextInput.addEventListener("keydown", (event) => {
+	  if (event.ctrlKey && (event.key == "Enter")) {
+		event.preventDefault()
+		event.stopPropagation()
+		taskTextInput.active = false
+		if (taskTextInput.value != this.task.full_text) {
+			const processor = this.suggester.getUpdateTaskTextProcessor(this.task, taskTextInput.value);
+			const new_note_txt = this.plugin.app.vault.process(this.plugin.app.vault.getFileByPath(this.task.path), processor);
+		}
+		taskTextInputContainer.replaceWith(save)
+	  }
+	});
+
+
 
 	// remember initially set time string (to restore on invalid input)
 	this.taskTimeEl = this.taskContainerEl.getElementsByClassName("task_view_modal_date")[(highlight_subtask!=null?highlight_subtask+1:0)]
@@ -703,13 +736,19 @@ class TaskEditModal extends obsidian.Modal {
 				this.suggester.do_update_task_in_file(this.task, (this.task.date?this.task.date.clone():moment()).startOf('day').add(-1, "day"), null, null, null, null)
 				})
 
+			btn.buttonEl.setAttribute("tabindex","-1")
+
 	})
 
 	.addText((text) => {
 		this.dateInputEl = text.inputEl
-		new SuggestEditTaskDate(this.plugin, text.inputEl, this.task.init_date)
+		//new SuggestEditTaskDate(this.plugin, text.inputEl, this.task.init_date)
+		text.inputEl.addEventListener('keydown', this.submitChangesOnReturn.bind(this));
+
 		text.setPlaceholder("Start date/offset");
 		text.inputEl.className = "task_finder_date_edit_input"
+
+
 		text.inputEl.addEventListener('input', (event) => {
 			const val = event.target.value
 			if (val) {
@@ -752,11 +791,15 @@ class TaskEditModal extends obsidian.Modal {
 			btn.onClick(() => {
 				this.suggester.do_update_task_in_file(this.task, (this.task.date?this.task.date.clone():moment()).startOf('day').add(1, "day"), null, null, null, null)
 				})
+
+			btn.buttonEl.setAttribute("tabindex","-1")
+
 	})
 
 	.addText((text) => {
 		this.startTimeInputEl = text.inputEl
-		new SuggestEditTaskTime(this.plugin, text.inputEl, this.task.start_date?this.task.start_date.format("HH:mm"):null)
+		//new SuggestEditTaskTime(this.plugin, text.inputEl, this.task.start_date?this.task.start_date.format("HH:mm"):null)
+		text.inputEl.addEventListener('keydown', this.submitChangesOnReturn.bind(this));
 
 		text.inputEl.className = "task_finder_time_edit_input"
 		text.setValue(task.start_date?.format('HH:mm'))
@@ -828,6 +871,7 @@ class TaskEditModal extends obsidian.Modal {
 					new obsidian.Notice("TaskFinder: End-date must be after start-date!")
 				}
 				})
+			btn.buttonEl.setAttribute("tabindex","-1")
 
 	})
 
@@ -843,13 +887,18 @@ class TaskEditModal extends obsidian.Modal {
 		} else {
 			btn.buttonEl.style.display = "none"
 		}
+
+		btn.buttonEl.setAttribute("tabindex","-1")
+
 	})
 	.addText((text) => {
 		this.dateendInputEl = text.inputEl
 		// use start-date as offset-anchor if no end date is set
 		const anchor_date = this.task.date_range_end?this.task.date_range_end:this.task.date
 
-		new SuggestEditTaskDate(this.plugin, text.inputEl, anchor_date)
+		//new SuggestEditTaskDate(this.plugin, text.inputEl, anchor_date)
+		text.inputEl.addEventListener('keydown', this.submitChangesOnReturn.bind(this));
+
 		text.setPlaceholder("End date/offset");
 		text.inputEl.className = "task_finder_date_edit_input"
 		text.inputEl.addEventListener('input', (event) => {
@@ -902,13 +951,15 @@ class TaskEditModal extends obsidian.Modal {
 					this.suggester.do_update_task_in_file(this.task, null, null, null, new_end_date, null)
 				}
 				})
+			btn.buttonEl.setAttribute("tabindex","-1")
 
 	})
 
 
 	.addText((text) => {
 		this.endTimeInputEl = text.inputEl
-		new SuggestEditTaskTime(this.plugin, text.inputEl, this.task.end_date?this.task.end_date.format("HH:mm"):null)
+		//new SuggestEditTaskTime(this.plugin, text.inputEl, this.task.end_date?this.task.end_date.format("HH:mm"):null)
+		text.inputEl.addEventListener('keydown', this.submitChangesOnReturn.bind(this));
 
 		text.inputEl.className = "task_finder_time_edit_input"
 		text.setValue(task.end_date?.format('HH:mm'))
@@ -1001,7 +1052,34 @@ class TaskEditModal extends obsidian.Modal {
 	// todo check how to focus the input on startup
 	this.dateInputEl.focus()
 	this.shouldAnimateOpen = false
+
+	window.requestAnimationFrame(() => {this.dateInputEl.focus()})
+
+
 	}
+
+
+	submitChanges() {
+		if (this.inputValid()) {
+			this.onSubmit();
+		} else {
+			this.showInvalidInputNotice()
+		}
+	}
+
+	submitChangesOnReturn(event) {
+		if (event.ctrlKey && event.key == "Enter") {
+			event.preventDefault()
+			event.stopPropagation()
+			if (this.inputValid()) {
+				this.onSubmit();
+			} else {
+				this.showInvalidInputNotice()
+			}
+		}
+	}
+
+
 
 	async reload() {
 		this.plugin.task_edit_modal?.close()
@@ -1166,7 +1244,9 @@ class TaskEditModal extends obsidian.Modal {
 
 		if (input_valid) {
 			// update date header
-			this.headerEl.innerHTML = this.getHeaderDateStr(this.new_date, this.new_end_date)
+			if (!this.task.parent_task) {
+				this.headerEl.innerHTML = this.getHeaderDateStr(this.new_date, this.new_end_date)
+			}
 			this.subtaskDateEl.innerHTML = this.getHeaderDateStr(this.new_date)
 
 			// update times
@@ -2422,10 +2502,10 @@ class TaskSuggester extends obsidian.SuggestModal {
 			.onClick(() => {new TaskDeletionConfirmModal(this, task).open()})
 	);
 
-
 	menu.showAtMouseEvent(event);
 
 	menu.scheduletodayEl.scrollIntoView({ inline: "center" })
+
 
 
   }
@@ -3337,9 +3417,16 @@ class TaskFinder extends obsidian.Plugin {
 	async onunload() {
 	}
 
+	get taskCache() {
+		if (this._taskCache !== undefined) {return this._taskCache};
+		new obsidian.Notice("TaskFinder: initializing cahce...")
+		this.getTasks()
+		return this._taskCache
+	}
+
 	async onload() {
 
-		this.taskCache = null;
+		//this.taskCache = null;
 
 		this.allQueryTags = [];
 		this.allQueryStatuses = [];
@@ -3351,6 +3438,7 @@ class TaskFinder extends obsidian.Plugin {
 
 		this.app.workspace.onLayoutReady(() => {
 			this.activateView(false);
+			this.addEditorContextmenuEvents()
 		});
 
 
@@ -3374,9 +3462,25 @@ class TaskFinder extends obsidian.Plugin {
 			//IIFE pattern to allow async call here
 			(async () => {
 				new TaskSuggester(this).open();
-
 				})();
 		}})
+
+		this.addCommand({
+			id:"edit-task",
+			name:"Edit Task",
+			editorCallback: (editor, ctx) => {
+				const view = this.app.workspace.getActiveViewOfType(obsidian.MarkdownView);
+				if (view && view.file) {
+					const task = this.findCurrentEditedTask(view)
+					if (task){
+						const ts = new TaskSuggester(this)
+						const editmodal = new TaskEditModal(ts, task)
+						editmodal.open()
+						editmodal.dateInputEl.focus()
+					}
+				}
+			}
+		})
 
 		// Register event to observe file-changes
 		this.registerEvent(
@@ -3582,7 +3686,7 @@ class TaskFinder extends obsidian.Plugin {
 		if (excludedFolders[true]) {
 			excludedFolders[true] = excludedFolders[true].map((ef) => new RegExp(ef.replace("regex:", "").trimStart()))
 		}
-		this.taskCache = []
+		this._taskCache = []
 
 		let number_of_updated_files = []
 		for (const [path, c_file] of Object.entries(this.app.metadataCache.fileCache)) {
@@ -3598,7 +3702,7 @@ class TaskFinder extends obsidian.Plugin {
 			number_of_updated_files.push(path)
 			const tasks = await this.getTasksOfFile(path, checked)
 			if (tasks) {
-				this.taskCache[path] = tasks
+				this._taskCache[path] = tasks
 			}
 		}
 
@@ -3998,6 +4102,68 @@ class TaskFinder extends obsidian.Plugin {
 		return number_of_updated_files
 	}
 
+
+	findCurrentEditedTask(view, editor=null){
+		if (!editor) {editor = view.editor}
+		const cursor = editor.getCursor();
+
+		function checkline(t) {
+			if (t.meta.position.start.line == cursor.line) {return t}
+			if (t.subtasks) {
+				for (const ti of t.subtasks) {
+					const found = checkline(ti)
+					if (found) {return found}
+				}
+			}
+		}
+
+		const task_cache = this.taskCache[view.file.path]
+
+		if (task_cache) {
+			let task
+			for (const t of task_cache) {
+				task = checkline(t)
+				if (task) {break}
+			}
+			return task
+		}
+	}
+
+	addEditorContextmenuEvents() {
+		// TODO find better way to hide native contextmenu!
+	    this.registerEvent(
+			this.app.workspace.on("editor-menu", (menu, editor, view) => {
+				if (this.hide_contextmenu) {
+					this.hide_contextmenu = false
+					window.requestAnimationFrame(() => {
+						menu.hide()
+					})
+				}
+			})
+		)
+
+		this.registerDomEvent(document, 'mousedown', (evt) => {
+			if (!(evt.button == 2 || evt.button == 0) || !evt.isTrusted) {return}
+
+			const view = this.app.workspace.getActiveViewOfType(obsidian.MarkdownView);
+			if (view && view.file) {
+				window.requestAnimationFrame(() => {
+					const task = this.findCurrentEditedTask(view)
+					if (task) {
+						this.hide_contextmenu = true
+						const ts = new TaskSuggester(this)
+						if (evt.button == 0 && evt.ctrlKey) {
+							const editmodal = new TaskEditModal(ts, task)
+							editmodal.open()
+						} else if (evt.button == 2) {
+							ts.openContextMenu(evt, task)
+						}
+					}
+				})
+			}
+		})
+	}
+
 }
 
 module.exports = TaskFinder;
@@ -4079,7 +4245,13 @@ function naturalDateParser(str, reference_date=null) {
 			}
 			return now.date(regexmatch[1]).month(usemonth).year(useyear)
 			}
-		if (regexmatch[1]) {return now.date(regexmatch[1])}
+		if (regexmatch[1]) {
+			if (regexmatch[1] == 0) {
+				return now
+			} else {
+				return now.date(regexmatch[1])
+			}
+			}
 	}
 
 	const months = {
