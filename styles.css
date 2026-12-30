@@ -609,6 +609,9 @@
 	background:var(--background-primary);
 	padding:5px;
 }
+.taskfinder_contextmenu_reschedule button:nth-child(2) svg{
+	margin-right:5px;
+}
 
 
 .taskfinder_contextmenu_reschedule button * {
@@ -617,7 +620,6 @@
 
 .taskfinder_contextmenu_reschedule svg{
 	margin-top:5px;
-	margin-right:5px;
 }
 
 .taskfinder_contextmenu_reschedule > button:hover {
@@ -629,6 +631,13 @@
 	display:flex;
 	flex-direction:column;
 }
+.taskfinder_contextmenu_reschedule button:nth-child(1) .reschedule_text{
+	margin-right:5px;
+}
+.taskfinder_contextmenu_reschedule button:nth-child(3) .reschedule_text{
+	margin-left:2px;
+}
+
 
 .reschedule_text > span:nth-child(2) {
 	color:var(--text-faint);
