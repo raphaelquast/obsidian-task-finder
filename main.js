@@ -3466,7 +3466,11 @@ class TaskFinder extends obsidian.Plugin {
 						const editmodal = new TaskEditModal(ts, task)
 						editmodal.open()
 						editmodal.dateInputEl.focus()
+					} else {
+						this.createNewTaskInEmptyLine(view)
 					}
+
+
 				}
 			}
 		})
@@ -4091,6 +4095,15 @@ class TaskFinder extends obsidian.Plugin {
 		return number_of_updated_files
 	}
 
+	createNewTaskInEmptyLine(view, editor=null){
+		if (!editor) {editor = view.editor}
+		const cursor = editor.getCursor();
+
+		if (editor.getLine(cursor.line) == "") {
+			editor.replaceRange("- [ ] ", cursor)
+			editor.setCursor(cursor.line, 6)
+		}
+	}
 
 	findCurrentEditedTask(view, editor=null){
 		if (!editor) {editor = view.editor}
