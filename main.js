@@ -2416,59 +2416,43 @@ class TaskSuggester extends obsidian.SuggestModal {
 		})
 
 	function fillRescheduleDiv(el) {
-
-		let refdate;
-		if (menu.shift_down) {
-			refdate = task.date
-		} else {
-			refdate = moment()
-		}
 		el.replaceChildren()
-
-
-		for (let i = -7; i <= 7; i++) {
+		let refdate = (task.date?task.date:moment());
+		for (let i = -1; i <= 1; i++) {
 			const icon = (i==0?"calendar-sync":(i < 0?"chevron-left":"chevron-right"))
-			const newdate = (i==0?refdate:refdate.clone().add(i, "day"));
+			const newdate = (i==0?moment():refdate.clone().add(i, "day"));
 			const txt = newdate.format("dd, DD MMM")
 
 			const p0 = el.createEl("button")
 			const p1 = p0.createEl("div", {cls:"reschedule_text"})
-			p1.createEl("span", {text:(i==0?(menu.shift_down?"task-date":"today"):(i>0?"+":"") + (i!=0?i.toString():txt))})
+			p1.createEl("span", {text:(i==0?"today":(i>0?"+":"") + (i!=0?i.toString():txt))})
 			p1.createEl("span", {text:txt})
 
 			const icondiv = p0.createEl("div")
 			obsidian.setIcon(icondiv, icon)
 
-			if (i >= 0) {
+			if (i <= 0) {
 				p1.before(icondiv)
 			} else {
 				p1.after(icondiv)
 			}
 
-			p0.addEventListener('click', (event) => {suggester.rescheduleTask(task, newdate, null)})
+			p0.addEventListener('click', async (event) => {
+				event.preventDefault()
+				event.stopPropagation()
+				suggester.rescheduleTask(task, newdate, null).then(()=>{fillRescheduleDiv(el)})
+				})
 			if (i==0){menu.scheduletodayEl = p0}
-		}
+	}
+
 	}
 
 	menu.addItem((item) => {
 		item.dom.className="taskfinder_contextmenu_reschedule"
-		item.dom.addEventListener("wheel", (evt) => {item.dom.scrollLeft += (evt.deltaY * 1);}, { passive: true });
 		menu.rescheduleContainerEl = item.dom
 
 		fillRescheduleDiv(item.dom)
 	})
-
-	// hold down shift to switch between rescheduling based on "today" or based on the "task-date"
-	menu.registerDomEvent(window, 'keydown', (event) => {
-		if (event.shiftKey && !menu.shift_down) {
-			menu.shift_down = true;
-			fillRescheduleDiv(menu.rescheduleContainerEl)
-		}});
-	menu.registerDomEvent(window, 'keyup', (event) => {
-		if (!event.shiftKey) {
-			menu.shift_down = false
-			fillRescheduleDiv(menu.rescheduleContainerEl)
-		}});
 
 	menu.addItem((item) => {
 		item.dom.empty()
