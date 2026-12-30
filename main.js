@@ -3406,8 +3406,10 @@ class TaskFinder extends obsidian.Plugin {
 
 	get taskCache() {
 		if (this._taskCache !== undefined) {return this._taskCache};
-		new obsidian.Notice("TaskFinder: initializing cahce...")
+		const msg = new obsidian.Notice("TaskFinder: initializing cache...")
 		this.getTasks()
+		msg.hide()
+		new obsidian.Notice("TaskFinder: initializing cache... done!")
 		return this._taskCache
 	}
 
