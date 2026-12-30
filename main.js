@@ -2486,7 +2486,10 @@ class TaskSuggester extends obsidian.SuggestModal {
 			.onClick(() => {new TaskDeletionConfirmModal(this, task).open()})
 	);
 
-	menu.showAtMouseEvent(event);
+	// make sure the contextmenu is always below the edited line
+	const target_line_rect = event.target.getBoundingClientRect();
+	menu.showAtPosition({"x":event.clientX, "y":target_line_rect.top + target_line_rect.height});
+	//menu.showAtMouseEvent(event);
 
 	menu.scheduletodayEl.scrollIntoView({ inline: "center" })
 
