@@ -584,16 +584,13 @@
 
 .taskfinder_contextmenu_reschedule {
 	display:flex;
-	justify-content:space-evenly;
+	justify-content:space-between;
 	margin-bottom:5px;
 	--icon-size:16px;
 	border-top:1px solid var(--background-modifier-border);
 	border-bottom:1px solid var(--background-modifier-border);
-	padding-bottom: 2px;
-	padding-top: 2px;
-	max-width:270px;
-	overflow:scroll;
-	position:relative;
+	padding-bottom: 5px;
+	padding-top: 5px;
 	z-index:0;
 	gap:5px;
 }
@@ -604,27 +601,28 @@
 
 .taskfinder_contextmenu_reschedule > button {
 	box-shadow:none;
-	background:transparent;
+	background:var(--background-primary);
+	padding:2px;
+}
+.taskfinder_contextmenu_reschedule button:nth-child(2) {
+	box-shadow:none;
+	background:var(--background-primary);
+	padding:5px;
 }
 
-.taskfinder_contextmenu_reschedule svg{
-	margin-top:5px;
-}
-
-.taskfinder_contextmenu_reschedule > button:hover {
-	filter: drop-shadow(0 0 4px var(--color-accent));
-	background:var(--background-secondary);
-
-}
 
 .taskfinder_contextmenu_reschedule button * {
 	color:var(--text-muted);
 }
 
-.taskfinder_contextmenu_reschedule .reschedule_container {
-	overflow:scroll;
-	display:inline-flex;
-	flex-direction:row;
+.taskfinder_contextmenu_reschedule svg{
+	margin-top:5px;
+	margin-right:5px;
+}
+
+.taskfinder_contextmenu_reschedule > button:hover {
+	filter: drop-shadow(0 0 4px var(--color-accent));
+	background:var(--background-secondary);
 }
 
 .reschedule_text {
@@ -634,8 +632,8 @@
 
 .reschedule_text > span:nth-child(2) {
 	color:var(--text-faint);
-	font-size:xx-small;
-
+	font-size:x-small;
+	font-family:monospace;
 }
 
 /* --------------------------------------------- Tag Contextmenu */
@@ -662,7 +660,7 @@
 .taskfinder_contextmenu_file_tags {
 	display:flex;
 	justify-content:left;
-	max-width:270px;
+	max-width:300px;
 	align-items:center;
 }
 
