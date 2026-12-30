@@ -3800,7 +3800,7 @@ class TaskFinder extends obsidian.Plugin {
 		}
 
 		if ( tasks.length > 0 ) {
-			return {"tasks":tasks, "file_tags":file_tags, "hash":c_file.hash}
+			return {"tasks":tasks, "file_tags":file_tags, "hash":c_file?.hash}
 		}
 
 	}
