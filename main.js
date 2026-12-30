@@ -2403,11 +2403,16 @@ class TaskSuggester extends obsidian.SuggestModal {
 		else if(task.priority=="high") {p4.classList.add("active")}
 		else {p0.classList.add("active")}
 
-		p1.addEventListener('click', () => {this.do_update_task_in_file(task, null, null, null, null, "⏬")})
-		p2.addEventListener('click', () => {this.do_update_task_in_file(task, null, null, null, null, "🔽")})
-		p0.addEventListener('click', () => {this.do_update_task_in_file(task, null, null, null, null, "")})
-		p3.addEventListener('click', () => {this.do_update_task_in_file(task, null, null, null, null, "🔼")})
-		p4.addEventListener('click', () => {this.do_update_task_in_file(task, null, null, null, null, "⏫")})
+
+		for (const [el, symb] of [[p1, "⏬"], [p2, "🔽"], [p0, ""], [p3, "🔼"], [p4, "⏫"]]) {
+			el.addEventListener('click', (event) => {
+				event.preventDefault()
+				event.stopPropagation()
+				this.do_update_task_in_file(task, null, null, null, null, symb)
+				for (const p of [p0,p1, p2, p3, p4]) {p.classList.remove("active")}
+				el.classList.add("active")
+				})
+		}
 		})
 
 	function fillRescheduleDiv(el) {
