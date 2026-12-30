@@ -2252,25 +2252,25 @@ class TaskSuggester extends obsidian.SuggestModal {
 	return tasktext
   }
 
-	rescheduleTask(task, new_date=null, offset=null) {
+	async rescheduleTask(task, new_date=null, offset=null) {
 		// handle ranged tasks
 		if (new_date) {
 			if ((task.date_range_pos == "start") || (task.date_range_pos == "mid")) {
-				this.do_update_task_in_file(task, new_date, null, null, null, null)
+				await this.do_update_task_in_file(task, new_date, null, null, null, null)
 			} else if ((task.date_range_pos == "end")) {
-				this.do_update_task_in_file(task, null, null, null, new_date, null)
+				await this.do_update_task_in_file(task, null, null, null, new_date, null)
 			} else {
-				this.do_update_task_in_file(task, new_date, null, null, null, null)
+				await this.do_update_task_in_file(task, new_date, null, null, null, null)
 			}
 		}
 
 		if (offset) {
 			if (((task.date_range_pos == "start") || (task.date_range_pos == "mid")) && task.init_date) {
-				this.do_update_task_in_file(task, task.init_date.clone().add(offset, "days"), null, null, null, null)
+				await this.do_update_task_in_file(task, task.init_date.clone().add(offset, "days"), null, null, null, null)
 			} else if ((task.date_range_pos == "end")) {
-				this.do_update_task_in_file(task, null, null, null, task.date_range_end.clone().add(offset, "days"), null)
+				await this.do_update_task_in_file(task, null, null, null, task.date_range_end.clone().add(offset, "days"), null)
 			} else {
-				this.do_update_task_in_file(task, task.date?task.date.clone().add(offset, "days"):moment().add(offset, "days"), null, null, null, null)
+				await this.do_update_task_in_file(task, task.date?task.date.clone().add(offset, "days"):moment().add(offset, "days"), null, null, null, null)
 			}
 		}
 
@@ -2284,15 +2284,10 @@ class TaskSuggester extends obsidian.SuggestModal {
 		const el_add = containerEl.createEl("div", {cls:"taskfinder_taskicon_contextmenu_add"})
 		el_add.style.display="none"
 
-
-
-
-
 		const el_task_tags = containerEl.createEl("div", {cls:"taskfinder_taskicon_contextmenu_tags"})
-
 		const el_remove_container = el_task_tags.createEl("div", {cls:"taskfinder_taskicon_contextmenu_remove_container"})
-
 		const el_remove = el_remove_container.createEl("div", {cls:"taskfinder_taskicon_contextmenu_remove"})
+
 		el_remove.createEl("div", {text:"Task tags:", cls:"taskfinder_contextmenu_icon_label"})
 
 		// add button to show/hide menu to add tags
