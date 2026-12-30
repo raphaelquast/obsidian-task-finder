@@ -3767,9 +3767,11 @@ class TaskFinder extends obsidian.Plugin {
 
 		const metadata_cache = this.app.metadataCache.metadataCache
 
+
 		const c_file = this.app.metadataCache.fileCache[path]
-		if (!c_file) {
+		if (!c_file && path != this._last_failed_file_path) {
 			new obsidian.Notice(`TaskFinder: Unable to parse tasks from file ${path}... it is not in the fileCache!`)
+			this._last_failed_file_path = path
 			return null
 			}
 
@@ -3777,8 +3779,9 @@ class TaskFinder extends obsidian.Plugin {
 			c_meta = this.app.metadataCache.metadataCache[c_file["hash"]]
 		}
 
-		if (!c_meta) {
+		if (!c_meta && path != this._last_failed_file_path) {
 			new obsidian.Notice(`TaskFinder: Unable to parse tasks from file ${path}... it is not in the metadataCache!`)
+			this._last_failed_file_path = path
 			return null
 			}
 
@@ -4126,6 +4129,27 @@ class TaskFinder extends obsidian.Plugin {
 			for (const t of task_cache) {
 				task = checkline(t)
 				if (task) {break}
+			}
+
+			const currtxt = editor.getLine(cursor.line)
+			if (task) {
+				// in case the task is in the cache but the text is different,
+				// update the task with the editor content
+				if (currtxt == "") {return null}
+				if (task.full_text != currtxt) {
+					Object.assign(task, this.parseTaskLine(currtxt))
+				}
+			} else {
+				// if the line represents a task but the task is not in the cache,
+				// create a new task entry in memory
+				if (currtxt.match(/- \[.\]/)) {
+					task = this.parseTaskLine(currtxt, null,
+						{"meta":{"position":{"start":{"line":cursor.line}}, "task": " "}},
+						)
+					task.full_text = currtxt
+					task.path = view.file.path
+					task.subtasks = []
+				}
 			}
 			return task
 		}
