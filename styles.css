@@ -767,7 +767,14 @@ display:flex
 	padding-top:10px;
 }
 
-/* --------------------------------------------- POPOUT WINDOW --------------------------------- */
+/* --------------------------------------------- EDITOR WINDOW --------------------------------- */
+
+/*TODO how to get proper positioning on mobile so that keyboard does not overlap with modal?*/
+.is-mobile .taskfinder_task_editor {
+	top:80px;
+	position:absolute;
+	background:var(--background-primary);
+}
 
 #task_finder_toggle_task_edit_button {
 	position:absolute;

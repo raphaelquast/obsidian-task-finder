@@ -554,7 +554,7 @@ class TaskDeletionConfirmModal extends ConfirmModal {
 class TaskEditModal extends obsidian.Modal {
   constructor(suggester, task) {
     super(suggester.plugin.app);
-
+	this.modalEl.className = "taskfinder_task_editor"
 	this.modalEl.addEventListener('keydown', this.submitChangesOnReturn.bind(this));
 
 	//this.setTitle('Re-schedule task');
