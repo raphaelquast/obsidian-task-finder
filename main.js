@@ -2915,16 +2915,19 @@ class TaskSuggester extends obsidian.SuggestModal {
 	el.classList.add("task_finder_suggestion_item_container")
 
 	const grplabel = date?`${date.format(datefmt)}`:nonelabel
-	const grpheaderid = `taskfinder_header_${grplabel}_${this.uuid}`
-	const grpcontainerid = `taskfinder_container_${grplabel}_${this.uuid}`
+	const grpid = grplabel.replace(" ", "_")
 
-	let grpheaderEl = document.getElementById(grpheaderid)
+	const grpheaderid = `taskfinder_header_${grpid}_${this.uuid}`
+	const grpcontainerid = `taskfinder_container_${grpid}_${this.uuid}`
+
+	let grpheaderEl = el.parentNode.querySelector("#" + grpheaderid)
+
 	let grpcontainerEl;
 	if (grpheaderEl == null) {
 		grpheaderEl = el.createEl("div", {text:grplabel, cls:cls, attr:{id:grpheaderid}})
 		grpcontainerEl = el.createEl("div", {attr:{id:grpcontainerid}})
 	} else {
-		grpcontainerEl = document.getElementById(grpcontainerid)
+		grpcontainerEl = el.parentNode.querySelector("#" + grpcontainerid)
 		// TODO the suggester always creates an explicit div
 		// we need to remove it in case we re-use an already existing container
 		el.remove()
@@ -3207,6 +3210,7 @@ class TaskSuggester extends obsidian.SuggestModal {
 
 					itemcontainer.addEventListener("click", (event) => {
 						[daydiv, daydivheader] = this.scrollDateIntoView(scrollEl, sug[0], false, 200)
+
 						for (const d of [daydiv, daydivheader, daydiv.parentNode]) {
 							d.style["background"] = "var(--interactive-normal)"
 						}
@@ -3264,7 +3268,7 @@ class TaskSuggester extends obsidian.SuggestModal {
 	}
 
 	scrollTodayIntoView(el, center=true) {
-		const todaydiv = document.getElementById('tasks_of_today');
+		const todaydiv = el.querySelector('#tasks_of_today');
 		if (todaydiv) {
 			let offset = 50 // default offset is height of sticky-header!
 			if (center) {
@@ -3277,11 +3281,11 @@ class TaskSuggester extends obsidian.SuggestModal {
 
 	scrollDateIntoView(el, date, center=true, offset=50) {
 		const grplabel = date?`${date.format("YYYYMMDD")}`:"Unscheduled"
-		const grpheaderid = `taskfinder_header_${grplabel}_${this.uuid}`
-		const grpcontainerid = `taskfinder_container_${grplabel}_${this.uuid}`
+		const grpheaderid = `#taskfinder_header_${grplabel}_${this.uuid}`
+		const grpcontainerid = `#taskfinder_container_${grplabel}_${this.uuid}`
 
-		const daydiv = document.getElementById(grpcontainerid);
-		const daydivheader = document.getElementById(grpheaderid);
+		const daydiv = el.querySelector(grpcontainerid);
+		const daydivheader = el.querySelector(grpheaderid);
 
 		if (daydiv) {
 			if (center) {
